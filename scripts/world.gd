@@ -232,12 +232,12 @@ func update_camera(delta: float) -> void:
 	if not driving:
 		# Back pressed to a wall: slide the focus off it so the camera has room
 		# to look down over the shoulder instead of collapsing into the body.
-		var behind := PhysicsRayQueryParameters3D.create(body_focus, body_focus + Vector3(sin(yaw), 0, cos(yaw)) * 0.9, 0xFFFFFFFF, [player.get_rid()])
+		var behind := PhysicsRayQueryParameters3D.create(body_focus, body_focus + Vector3(sin(yaw), 0, cos(yaw)) * 1.6, 0xFFFFFFFF, [player.get_rid()])
 		var wall_hit := get_world_3d().direct_space_state.intersect_ray(behind)
 		if not wall_hit.is_empty():
 			var away: Vector3 = wall_hit.normal * Vector3(1, 0, 1)
 			if away.length() > 0.1:
-				target += away.normalized() * (0.9 - body_focus.distance_to(wall_hit.position)) * 0.7
+				target += away.normalized() * (1.6 - body_focus.distance_to(wall_hit.position)) * 0.8
 	if camera_focus.distance_to(target) > 15 or delta >= 1:
 		camera_focus = target
 	else:
@@ -252,7 +252,10 @@ func update_camera(delta: float) -> void:
 	var head := body_transform.origin + Vector3.UP * 1.65
 	var room := camera_focus.distance_to(camera_orbit(yaw, pitch, distance))
 	var lift_target := 0.0
-	if room < minimum:
+	# A shorter over-the-shoulder view still frames the whole body; only lift
+	# when even that doesn't fit.
+	var tight := 3.0 if driving else 2.2
+	if room < tight:
 		# Rise only as far as it actually buys room: lifting into an eave or
 		# overhang would collapse the camera into the character.
 		for t in [0.33, 0.66, 1.0, 1.25]:
@@ -262,6 +265,9 @@ func update_camera(delta: float) -> void:
 			if lifted > room + 0.15 and (driving or candidate.distance_to(head) > 0.9):
 				room = lifted
 				lift_target = t
+				# Stop at the shallowest lift with comfortable room; steeper views hide the feet.
+				if room > tight + 0.3:
+					break
 	wall_lift = lift_target if delta >= 1 else lerpf(wall_lift, lift_target, 1 - exp(-(8.0 if lift_target > wall_lift else 2.0) * delta))
 	var desired := camera_orbit(yaw, lerpf(pitch, high, wall_lift), distance)
 	var eased := desired if delta >= 1 else camera.global_position.lerp(desired, 1 - exp(-12 * delta))
