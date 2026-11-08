@@ -100,7 +100,8 @@ func gear_label() -> String:
 	return "R" if gear == Gear.Reverse else "D"
 
 func steering_limit(speed: float) -> float:
-	return 0.44 / (1 + 0.0035 * speed * speed)
+	# Cap the steady-state lateral load so held steering carves a street-sized arc.
+	return clampf(atan(2.7 * 9.0 / maxf(speed * speed, 0.01)), 0.07, 0.44)
 
 func _physics_process(delta: float) -> void:
 	var active := controlled and input_enabled
@@ -109,7 +110,7 @@ func _physics_process(delta: float) -> void:
 	var forward_speed := linear_velocity.dot(global_basis.z)
 	var speed := speed_kph() / 3.6
 	steer_input = move_toward(steer_input, turn, delta * (4.5 if is_zero_approx(turn) else 3.0))
-	steering = move_toward(steering, steer_input * steering_limit(speed), delta * 1.4)
+	steering = move_toward(steering, steer_input * steering_limit(speed), delta * lerpf(1.4, 0.75, clampf(speed / 25, 0, 1)))
 	var requested := Gear.Reverse if pedal < 0 else Gear.Drive
 	var opposing := absf(pedal) > 0.01 and (requested != gear or pedal * forward_speed < -0.25)
 	if opposing and speed < 0.55:

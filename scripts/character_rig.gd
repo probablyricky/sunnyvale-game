@@ -45,6 +45,8 @@ var gait_blend := 0.0
 var jog_blend := 0.0
 var clock := 0.0
 var lean := Vector2.ZERO
+var lean_velocity := Vector2.ZERO
+var head_turn := 0.0
 var previous_root := Vector3.ZERO
 var was_grounded := false
 var was_moving := false
@@ -141,6 +143,8 @@ func reset_feet() -> void:
 	gait_blend = 0
 	jog_blend = 0
 	lean = Vector2.ZERO
+	lean_velocity = Vector2.ZERO
+	head_turn = 0
 	was_moving = false
 	previous_root = global_position
 	for i in range(feet.size()):
@@ -175,8 +179,13 @@ func animate(delta: float, motion: Vector3, acceleration: Vector3, grounded: boo
 	gait_blend = move_toward(gait_blend, minf(speed / 1.2, 1.0) if moving else 0.0, delta * 7)
 	jog_blend = lerpf(jog_blend, smoothstep(2.4, 4.4, speed), 1 - exp(-8 * delta))
 	var local_acceleration := global_basis.inverse() * acceleration
-	var target_lean := Vector2(clampf(-local_acceleration.z * 0.008 + jog_blend * 0.1, -0.10, 0.18), clampf(-local_acceleration.x * 0.009, -0.10, 0.10))
-	lean = lean.lerp(target_lean, 1 - exp(-8 * delta))
+	var target_lean := Vector2(clampf(-local_acceleration.z * 0.008 + gait_blend * 0.035 + jog_blend * 0.08, -0.10, 0.18), clampf(-local_acceleration.x * 0.009, -0.10, 0.10))
+	# Under-damped spring: the torso overshoots slightly on starts and stops.
+	lean_velocity += ((target_lean - lean) * 70.0 - lean_velocity * 9.0) * delta
+	lean += lean_velocity * delta
+	var local_motion := global_basis.inverse() * motion
+	var look := clampf(atan2(-local_motion.x, -local_motion.z), -0.4, 0.4) if speed > 0.3 else 0.0
+	head_turn = lerpf(head_turn, look, 1 - exp(-6 * delta))
 	if moving:
 		if not was_moving and gait_blend < 0.25 and feet[0].planted and feet[1].planted:
 			phase = 0.30
@@ -284,10 +293,12 @@ func pose(delta: float) -> void:
 	var jog_height := 0.94 - cos(cycle * 2 - 1.1) * 0.045
 	var hip_height := lerpf(0.974, lerpf(walk_height, jog_height, jog_blend), gait_blend)
 	hip_height += sin(clock * 2.2) * 0.0015 * (1 - gait_blend)
-	body.position.x = lerpf(-0.012, -sin(cycle) * lerpf(0.026, 0.018, jog_blend), gait_blend)
-	body.rotation = Vector3(-lean.x * 0.35, sin(cycle) * lerpf(0.065, 0.09, jog_blend) * gait_blend, lean.y * 0.5 - sin(cycle) * 0.035 * gait_blend)
-	chest.rotation = Vector3(-lean.x * 0.65, -sin(cycle) * lerpf(0.115, 0.17, jog_blend) * gait_blend, -body.rotation.z * 0.65)
-	head.rotation = Vector3(lean.x * 0.65, -chest.rotation.y * 0.25, -body.rotation.z * 0.25)
+	var idle_shift := sin(clock * 0.8) * 0.014
+	var breath := sin(clock * 2.2) * 0.012 * (1 - gait_blend)
+	body.position.x = lerpf(-0.012 + idle_shift, -sin(cycle) * lerpf(0.026, 0.018, jog_blend), gait_blend)
+	body.rotation = Vector3(-lean.x * 0.35, sin(cycle) * lerpf(0.065, 0.09, jog_blend) * gait_blend, lean.y * 0.5 - sin(cycle) * 0.035 * gait_blend + idle_shift * 1.2 * (1 - gait_blend))
+	chest.rotation = Vector3(-lean.x * 0.65 + breath, -sin(cycle) * lerpf(0.115, 0.17, jog_blend) * gait_blend + head_turn * 0.25, -body.rotation.z * 0.65)
+	head.rotation = Vector3(lean.x * 0.9 - breath, -chest.rotation.y * 0.25 + head_turn * 0.75, -body.rotation.z * 0.25)
 	var hard_limit := 2.0
 	for i in range(2):
 		var side := -1 if i == 0 else 1
