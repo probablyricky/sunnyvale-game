@@ -245,6 +245,19 @@ func driving_checks() -> void:
 	check(heading.signed_angle_to(car.global_basis.z, Vector3.UP) > 0.1, "Held left input produces a controllable left turn")
 	check(max_roll < 0.50, "Suspension/anti-roll keep sharp city-speed turn upright (%.1f degrees)" % rad_to_deg(max_roll))
 	check(car.steering_limit(28) < car.steering_limit(5) * 0.5, "High-speed steering range is reduced for stability")
+	var yaw_before := atan2(car.global_basis.z.x, car.global_basis.z.z)
+	var travelled := 0.0
+	var min_alignment := 1.0
+	for frame in range(120):
+		var before := car.global_position
+		await ticks(1)
+		travelled += Vector2(car.global_position.x - before.x, car.global_position.z - before.z).length()
+		var planar := Vector3(car.linear_velocity.x, 0, car.linear_velocity.z)
+		if planar.length() > 1:
+			min_alignment = minf(min_alignment, absf(planar.normalized().dot(car.global_basis.z)))
+	var turned := absf(angle_difference(yaw_before, atan2(car.global_basis.z.x, car.global_basis.z.z)))
+	var radius := travelled / maxf(turned, 0.001)
+	check(radius > 11 and radius < 45 and min_alignment > 0.97, "Held city-speed steering carves a street-sized arc without sliding (%.1f m radius, %.3f grip)" % [radius, min_alignment])
 	Input.action_release("left")
 	await ticks(25)
 	check(absf(car.steering) < 0.01, "Steering self-centers after releasing input")
