@@ -166,7 +166,10 @@ level horizon, smooths suspension motion, looks slightly ahead, and gently widen
 at speed. A swept camera volume checks both the desired orbit and its smoothed
 position, so interpolation cannot carry the near plane into a wall. When a wall
 would force an extreme close-up, the camera rises over the same shoulder and looks
-down rather than auto-orbiting, so camera-relative WASD keeps its meaning.
+down rather than auto-orbiting, so camera-relative WASD keeps its meaning. It only
+rises as far as that actually buys room (an eave can't collapse it into the body),
+and with the player's back to a wall the focus slides off the wall so the camera
+can look down over the shoulder.
 The on-foot probe also includes the car rather than passing through it.
 Physics interpolation smooths the character
 and car between 60 Hz updates, with an independently updated interpolated-target
