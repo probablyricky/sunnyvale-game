@@ -2,7 +2,7 @@
 ### Sunnyvale, California · Godot 4 driving + walking technical slice
 
 Real OpenStreetMap streets and building footprints, rendered as a quiet,
-low-poly neighborhood. One person, one teal car, no missions or distractions.
+cel-shaded neighborhood. One person, one teal car, no missions or distractions.
 The primary goal is proving geographic data → streamed Godot geometry →
 walking/driving physics, not a content-complete open-world game.
 
@@ -97,8 +97,12 @@ stopped; the importer replaces the generated chunk directory.
    static building collision. No Blender or third-party packages are required.
 
 Roads have asphalt surfaces, shoulders, white edge lines, and dashed center
-markings. Stylized building blocks, flat roofs, windows, trees, a humanoid,
-and the car are procedural primitives/meshes only. No real businesses are named.
+markings. The art direction uses a custom three-band lighting shader with cool
+shadows and warm highlights, plus screen-space-width inverted-hull ink outlines.
+Buildings retain their real footprints; the character has rounded, articulated
+limbs with a procedural walk cycle, and the generic car has a chamfered body,
+raked glazing, pillars, and wheel rims instead of stacked boxes. Everything is
+procedural primitives/meshes only. No real businesses are named.
 
 ## Architecture
 
@@ -113,6 +117,7 @@ scripts/chunk_streamer.gd  Tile load/unload scheduling
 scripts/map_chunk.gd   Road/building mesh batches, static collision, tree MultiMeshes
 scripts/hud.gd         Speed, interaction, actual-road minimap, controls, OSM credit
 assets/map/            Bundled ODbL derived geographic database
+assets/shaders/        Cel-lighting and inverted-hull outline shaders
 tools/import_osm.py    Configurable network/offline import; no dependencies
 tests/                Importer regressions and engine physics smoke test
 export_presets.cfg    Windows x86-64 export preset, embedded data, no console wrapper
