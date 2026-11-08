@@ -25,7 +25,7 @@ static func box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> Mes
 	parent.add_child(node)
 	return node
 
-static func ellipsoid(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
+static func ellipsoid(parent: Node3D, size: Vector3, at: Vector3, color: Color, outlined := true) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.5
@@ -35,11 +35,11 @@ static func ellipsoid(parent: Node3D, size: Vector3, at: Vector3, color: Color) 
 	node.mesh = mesh
 	node.scale = size
 	node.position = at
-	node.material_override = material(color)
+	node.material_override = material(color, outlined)
 	parent.add_child(node)
 	return node
 
-static func bone(parent: Node3D, start: Vector3, end: Vector3, radius: float, color: Color) -> MeshInstance3D:
+static func bone(parent: Node3D, start: Vector3, end: Vector3, radius: float, color: Color, outlined := true) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = radius * 0.85
@@ -49,7 +49,7 @@ static func bone(parent: Node3D, start: Vector3, end: Vector3, radius: float, co
 	node.mesh = mesh
 	node.position = (start + end) / 2
 	node.basis = Basis(Quaternion(Vector3.UP, (end - start).normalized()))
-	node.material_override = material(color)
+	node.material_override = material(color, outlined)
 	parent.add_child(node)
 	return node
 

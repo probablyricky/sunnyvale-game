@@ -18,6 +18,7 @@ var mouse_idle := 0.0
 var message := ""
 var message_time := 0.0
 var input_captured := true
+var camera_focus := Vector3.ZERO
 
 func _ready() -> void:
 	setup_input()
@@ -38,6 +39,7 @@ func _ready() -> void:
 	player.position.y = 0.2
 	add_child(player)
 	camera = Camera3D.new()
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera.fov = 64
 	camera.far = 1800
 	camera.current = true
@@ -187,6 +189,10 @@ func reset_game() -> void:
 		player.global_position = car.global_position + car.global_basis.x * 3.2
 		player.global_position.y = 0.15
 		player.velocity = Vector3.ZERO
+		player.motion_velocity = Vector3.ZERO
+		player.visual.reset_feet()
+		player.visual.pose(0)
+		player.reset_physics_interpolation()
 	streamer.refresh()
 	toast("Back at the starting street")
 
@@ -205,16 +211,25 @@ func _process(delta: float) -> void:
 
 func update_camera(delta: float) -> void:
 	var driving := state == PlayerState.Driving
-	var target := active_body().global_position + Vector3.UP * (1.1 if driving else 1.35)
+	var body_transform := active_body().get_global_transform_interpolated()
+	var target := body_transform.origin + Vector3.UP * (1.1 if driving else 1.35)
+	var speed: float = car.speed_kph() / 3.6 if driving else 0.0
+	if driving:
+		target += Vector3(car.linear_velocity.x, 0, car.linear_velocity.z).limit_length(22) * 0.12
 	if driving and mouse_idle > 1.6 and car.linear_velocity.length() > 2:
-		yaw = lerp_angle(yaw, car.rotation.y + PI, 1.8 * delta)
-	var distance := 8.4 if driving else 5.8
-	var desired := target + Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * distance
-	var query := PhysicsRayQueryParameters3D.create(target, desired)
+		yaw = lerp_angle(yaw, atan2(body_transform.basis.z.x, body_transform.basis.z.z) + PI, 1 - exp(-2.8 * delta))
+	if camera_focus.distance_to(target) > 15 or delta >= 1:
+		camera_focus = target
+	else:
+		camera_focus = camera_focus.lerp(target, 1 - exp(-9 * delta))
+	camera.fov = lerpf(camera.fov, 64 + minf(speed / 31, 1.0) * 5, 1 - exp(-3 * delta))
+	var distance := 8.4 + speed * 0.055 if driving else 5.8
+	var desired := camera_focus + Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * distance
+	var query := PhysicsRayQueryParameters3D.create(camera_focus, desired)
 	query.exclude = [player.get_rid(), car.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		desired = hit.position + hit.normal * 0.3
 	camera.global_position = camera.global_position.lerp(desired, 1 - exp(-12 * delta))
-	if camera.global_position.distance_to(target) > 0.1:
-		camera.look_at(target)
+	if camera.global_position.distance_to(camera_focus) > 0.1:
+		camera.look_at(camera_focus)
