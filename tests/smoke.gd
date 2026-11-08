@@ -1,0 +1,110 @@
+extends SceneTree
+
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func check(condition: bool, label: String) -> void:
+	if condition:
+		print("PASS: " + label)
+	else:
+		push_error("FAIL: " + label)
+		failures += 1
+
+func ticks(count: int) -> void:
+	for i in range(count):
+		await physics_frame
+		await process_frame
+
+func run() -> void:
+	var scene := load("res://scenes/world.tscn") as PackedScene
+	var world = scene.instantiate()
+	root.add_child(world)
+	await ticks(100)
+	check(world.manifest.stats.buildings > 100, "Real OSM buildings loaded")
+	check(world.streamer.loaded.size() >= 9, "Spawn neighborhood tiles streamed")
+	check(world.player.is_on_floor(), "Character grounded on map")
+	var tile_key: String = world.streamer.loaded.keys()[0]
+	var file := FileAccess.open("res://assets/map/chunks/%s.json" % tile_key, FileAccess.READ)
+	var tile: Dictionary = JSON.parse_string(file.get_as_text())
+	if not tile.buildings.is_empty():
+		var footprint: Array = tile.buildings[0].points
+		var a := Vector3(float(footprint[0][0]), 1.5, float(footprint[0][1]))
+		var b := Vector3(float(footprint[1][0]), 1.5, float(footprint[1][1]))
+		var side := Vector3((b - a).z, 0, -(b - a).x).normalized()
+		var middle := (a + b) / 2
+		var query := PhysicsRayQueryParameters3D.create(middle + side, middle - side)
+		query.exclude = [world.car.get_rid(), world.player.get_rid()]
+		var hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(query)
+		check(not hit.is_empty(), "OSM building walls have physical collision")
+	else:
+		check(false, "Spawn tile contains buildings for collision check")
+	check(world.car.wheels.size() == 4, "Four raycast wheels configured")
+	var contacts := 0
+	for wheel in world.car.wheels:
+		if wheel.is_in_contact():
+			contacts += 1
+	check(contacts >= 3, "Vehicle suspension contacts ground")
+	var start: Vector3 = world.player.global_position
+	Input.action_press("forward")
+	await ticks(45)
+	Input.action_release("forward")
+	check(world.player.global_position.distance_to(start) > 1.0, "WASD moves CharacterBody3D")
+	world.reset_game()
+	await ticks(60)
+	check(world.can_enter(), "Nearby vehicle is interactable")
+	world.interact()
+	check(world.state == world.PlayerState.Driving and not world.player.visible, "OnFoot switches to Driving")
+	start = world.car.global_position
+	Input.action_press("forward")
+	await ticks(180)
+	Input.action_release("forward")
+	check(world.car.global_position.distance_to(start) > 5, "Engine drives car along actual road")
+	check(world.car.speed_kph() > 8, "Vehicle accelerates above walking speed")
+	world.interact()
+	check(world.state == world.PlayerState.Driving, "Moving vehicle cannot be exited")
+	Input.action_press("left")
+	Input.action_press("forward")
+	var heading: Vector3 = world.car.global_basis.z
+	await ticks(45)
+	Input.action_release("left")
+	Input.action_release("forward")
+	var turn: float = heading.signed_angle_to(world.car.global_basis.z, Vector3.UP)
+	check(turn > 0.02, "Left steering changes vehicle heading in correct direction")
+	Input.action_press("handbrake")
+	await ticks(5)
+	check(world.car.rear_wheels[0].brake > 0, "Space engages rear-wheel handbrake")
+	Input.action_release("handbrake")
+	world.car.linear_velocity = Vector3.ZERO
+	world.car.angular_velocity = Vector3.ZERO
+	await ticks(5)
+	world.interact()
+	check(world.state == world.PlayerState.OnFoot and world.player.visible, "Driving switches to OnFoot at clear exit")
+	await ticks(25)
+	check(world.player.is_on_floor(), "Exited character stands on ground")
+	world.set_mouse_capture(false)
+	start = world.player.global_position
+	Input.action_press("forward")
+	await ticks(25)
+	Input.action_release("forward")
+	check(world.player.global_position.distance_to(start) < 0.2, "Released cursor disables locomotion")
+	world.set_mouse_capture(true)
+	var old_keys: Array = world.streamer.loaded.keys()
+	world.player.global_position += Vector3(1250, 0, 0)
+	world.streamer.refresh()
+	await ticks(70)
+	var removed := false
+	for key in old_keys:
+		if not world.streamer.loaded.has(key):
+			removed = true
+	check(removed, "Distant tiles unloaded after relocation")
+	check(world.streamer.loaded.size() > 0, "Destination tiles loaded")
+	check(world.streamer.loaded.size() <= 49, "Tile residency stays bounded")
+	world.reset_game()
+	await ticks(40)
+	check(world.player.global_position.distance_to(world.car.global_position) < 5, "Recovery returns character and car to spawn")
+	print("SMOKE RESULT: %d failures" % failures)
+	world.queue_free()
+	await process_frame
+	quit(0 if failures == 0 else 1)

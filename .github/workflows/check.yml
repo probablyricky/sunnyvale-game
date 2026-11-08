@@ -1,0 +1,30 @@
+name: Godot slice checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  import-and-physics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Importer regressions (bundled map; no OSM network calls)
+        run: python -m unittest discover -s tests -v
+      - name: Install pinned Godot 4.4.1
+        run: |
+          curl --fail --location --retry 2 -o godot.zip https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          echo 'd6e382fb531019f85630c1f485a561a0d20c4a2344b6c3847735cfee7da812aa  godot.zip' | sha256sum --check
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          rm godot.zip
+      - name: Import and compile all GDScript
+        run: |
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path . --editor --import --quit 2>&1 | tee import.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|Compile Error' import.log
+      - name: Real scene physics smoke test
+        run: Godot_v4.4.1-stable_linux.x86_64 --headless --path . --script tests/smoke.gd
