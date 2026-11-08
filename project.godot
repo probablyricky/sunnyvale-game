@@ -1,0 +1,27 @@
+; Godot 4.4+ · Compatibility renderer · no external assets or add-ons.
+config_version=5
+
+[application]
+config/name="Golden Hour — Sunnyvale Slice"
+run/main_scene="res://scenes/world.tscn"
+config/features=PackedStringArray("4.4", "GL Compatibility")
+config/description="A real-map driving and walking prototype. Map © OpenStreetMap contributors."
+
+[display]
+window/size/viewport_width=1440
+window/size/viewport_height=900
+window/size/window_width_override=1280
+window/size/window_height_override=800
+window/stretch/mode="canvas_items"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/screen_space_aa=1
+textures/default_filters/use_nearest_mipmap_filter=false
+environment/defaults/default_clear_color=Color(0.72, 0.83, 0.84, 1)
+
+[physics]
+common/physics_ticks_per_second=60
+common/physics_interpolation=true
+3d/default_gravity=18.0
