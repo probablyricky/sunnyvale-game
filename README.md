@@ -143,13 +143,17 @@ and shaped shoes roll around their actual heel/toe contacts. Swing recovery is
 low (7.5 cm walking, 16 cm jogging), rather than a high-knee march. Stopping finishes a short settling step instead
 of sliding both shoes to idle. The rig has adult-scale head/body proportions,
 fixed-length arm swing with aligned wrists, independent chest/pelvis counter-rotation,
-support-side weight shift, acceleration lean, and a taller, relaxed breathing idle.
+support-side weight shift, spring-damped acceleration lean with slight follow-through,
+a head that leads into turns, slow stride-to-stride variation, and a relaxed
+contrapposto idle (weight on one leg, the other foot forward and turned out) with
+breathing and a slow weight shift. Elbows flex as the arms swing forward, so hands stay below chest height.
 Landing anticipation and swing-leg reach limits avoid forcing the pelvis into a
 crouch during turns. Interrupted steps retain their progress; a minimum swing
 time prevents fast foot teleports during brief taps or reversals. This is procedural animation, not motion
 capture or an imported character asset. Recovery and vehicle exit replant the feet.
 
-The car has progressive AWD throttle, smoothed speed-sensitive steering, and
+The car has progressive AWD throttle, smoothed steering whose lock is capped by
+steady-state lateral load (a held turn at ~45 km/h carves roughly a 29 m arc), and
 four-wheel service braking. Holding S first brakes, then selects reverse only
 below 2 km/h after a short hold; W does the same when returning to drive. The HUD
 reports the selected gear. Reverse is capped near 25 km/h, forward torque tapers
@@ -161,7 +165,8 @@ to roll. Reset clears pedal/steering/gear state. The chase camera maintains a
 level horizon, smooths suspension motion, looks slightly ahead, and gently widens
 at speed. A swept camera volume checks both the desired orbit and its smoothed
 position, so interpolation cannot carry the near plane into a wall. When a wall
-would force an extreme close-up, the camera selects an open neighboring orbit.
+would force an extreme close-up, the camera rises over the same shoulder and looks
+down rather than auto-orbiting, so camera-relative WASD keeps its meaning.
 The on-foot probe also includes the car rather than passing through it.
 Physics interpolation smooths the character
 and car between 60 Hz updates, with an independently updated interpolated-target
