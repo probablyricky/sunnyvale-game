@@ -25,6 +25,7 @@ class Foot:
 	var stance := 0.60
 	var lift_phase := 0.60
 	var swing_progress := 1.0
+	var carry := 0.0
 	var contact_phase := 0.0
 	var lift_pitch := 0.0
 	var hip := Vector3.ZERO
@@ -231,7 +232,10 @@ func move_foot(index: int, delta: float, motion: Vector3, cycle: float, stance: 
 		foot.pitch = lerpf(0.20, 0.10, jog_blend) * (1 - smoothstep(0.0, 0.24, contact)) - lerpf(0.48, 0.65, jog_blend) * smoothstep(0.60, 1.0, contact)
 	else:
 		if foot.planted or foot.settling:
-			foot.start = foot.position
+			# Restarting from mid-air (e.g. a stop interrupted a step) continues
+			# down from the current height instead of launching a fresh high arc.
+			foot.start = ground_point(foot.position)
+			foot.carry = maxf(foot.position.y - foot.start.y, 0)
 			foot.goal = foot.position
 			foot.lift_phase = cycle
 			foot.lift_pitch = foot.pitch
@@ -249,7 +253,8 @@ func move_foot(index: int, delta: float, motion: Vector3, cycle: float, stance: 
 		foot.goal = goal if was_moving == false else foot.goal.lerp(goal, 1 - exp(-20 * delta))
 		var recovery := lerpf(progress, smoothstep(0, 1, progress), 0.35)
 		foot.position = foot.start.lerp(foot.goal, recovery)
-		foot.position.y += pow(sin(progress * PI), 1.3) * lerpf(0.075, 0.16, jog_blend)
+		var clearance := lerpf(0.075, 0.16, jog_blend) * clampf(motion.length() / 1.6, 0.45, 1.0)
+		foot.position.y += maxf(pow(sin(progress * PI), 1.3) * clearance, foot.carry * (1 - smoothstep(0.0, 0.6, progress)))
 		foot.yaw = lerp_angle(foot.yaw, atan2(-motion.x, -motion.z) - signf(side) * 0.055, 1 - exp(-14 * delta))
 		foot.pitch = foot.lift_pitch
 		foot.pitch = lerpf(foot.pitch, lerpf(-0.12, -0.80, jog_blend), smoothstep(0.0, 0.42, progress))
