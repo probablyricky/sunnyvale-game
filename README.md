@@ -100,7 +100,7 @@ Roads have asphalt surfaces, shoulders, white edge lines, and dashed center
 markings. The art direction uses a custom three-band lighting shader with cool
 shadows and warm highlights, plus screen-space-width inverted-hull ink outlines.
 Buildings retain their real footprints; the character has rounded, articulated
-limbs with a procedural walk cycle, and the generic car has a chamfered body,
+limbs with a distance-matched two-bone IK walk/jog cycle, and the generic car has a chamfered body,
 raked glazing, pillars, and wheel rims instead of stacked boxes. Everything is
 procedural primitives/meshes only. No real businesses are named.
 
@@ -112,6 +112,7 @@ scenes/world.tscn      Main scene; world script assembles procedural nodes
 scenes/stubs/          Inactive future-system scenes
 scripts/world.gd       Explicit OnFoot / Driving state machine, camera, interaction
 scripts/player.gd      CharacterBody3D, camera-relative WASD, capsule collision
+scripts/character_rig.gd  Human-proportioned geometry, foot plants, two-bone IK, gait
 scripts/car.gd         VehicleBody3D + 4 VehicleWheel3D raycast wheels
 scripts/chunk_streamer.gd  Tile load/unload scheduling
 scripts/map_chunk.gd   Road/building mesh batches, static collision, tree MultiMeshes
@@ -132,9 +133,31 @@ resident; full per-tile data and meshes are released on unload. A shared flat
 ground collider covers the extract so newly queued tiles never expose a hole.
 The extract perimeter has simple visible barriers; this is not an endless map.
 
-The car has AWD traction, speed-sensitive steering, low center of mass, modest
-downforce, reverse-after-braking behavior, and a rear handbrake. The chase camera
-raycasts to avoid walls. This is deliberately arcade physics, not a simulation.
+### Walking and driving feel
+
+Walking is a brisk **2.2 m/s**, with Shift blending into a **5 m/s jog**. Cadence
+uses actual displacement after collision, not requested input: pushing a wall
+does not play a treadmill animation. Feet hold world-space contact points during
+stance; two-bone leg IK bends the knees, heel/toe roll keeps the contact grounded,
+and swing feet clear the floor. Stopping finishes a short settling step instead
+of sliding both shoes to idle. The rig has adult-scale head/body proportions,
+independent elbows, counter-swinging arms, hip/shoulder weight shift, acceleration
+lean, and restrained idle breathing. This is procedural animation, not motion
+capture or an imported character asset. Recovery and vehicle exit replant the feet.
+
+The car has progressive AWD throttle, smoothed speed-sensitive steering, and
+four-wheel service braking. Holding S first brakes, then selects reverse only
+below 2 km/h after a short hold; W does the same when returning to drive. The HUD
+reports the selected gear. Reverse is capped near 25 km/h, forward torque tapers
+with speed, and releasing the accelerator coasts with rolling resistance.
+Space locks the rear wheels and eases their grip; releasing it progressively
+restores grip. Damped suspension, axle anti-roll forces, and ground-only lateral
+stability assistance give some weight transfer without making the hatchback easy
+to roll. Reset clears pedal/steering/gear state. The chase camera maintains a
+level horizon, smooths suspension motion, looks slightly ahead, and gently widens
+at speed; it raycasts to avoid walls. Physics interpolation smooths the character
+and car between 60 Hz updates, with an independently updated interpolated-target
+camera. This is arcade physics, not a simulation.
 
 ## Windows export
 
@@ -159,7 +182,8 @@ is primary; the project itself also runs in the Linux/macOS Godot editor.
 ```sh
 python -m unittest discover -s tests -v
 godot --headless --path . --editor --import --quit
-godot --headless --path . --script tests/smoke.gd
+godot --headless --path . --fixed-fps 60 --script tests/smoke.gd
+godot --headless --path . --fixed-fps 60 --script tests/motion.gd
 ```
 
 The engine test instantiates the actual world and checks map data, tile loading,
@@ -167,8 +191,19 @@ grounded walking, suspension contacts, entering, acceleration, handbrake,
 exiting, remote tile unloading/reloading, and recovery. It returns nonzero on
 failure. The importer tests projection, clipping, negative tile coordinates,
 long-segment splitting, ring stitching, geometry allowlisting, and bundled data.
-These automated checks do not substitute for testing a Windows executable on
-a real Windows graphics/driver stack.
+The isolated motion/handling test checks foot-lock drift, alternating cadence,
+knee flexion and limb lengths, floor clearance, walking/jogging/stopping/reversal,
+idle stability, collision-blocked gait, torque ramp, coasting, four-wheel braking,
+gear changes, steering take-up/recentering, corner stability, and handbrake grip.
+CI also rejects script errors explicitly, since Godot can log a runtime script
+error without returning a failing exit code. These checks do not establish
+subjective game feel or substitute for Windows graphics/driver playtesting.
+
+For a deterministic rendered animation study (not an interactive playtest):
+
+```sh
+godot --path . --resolution 960x640 --fixed-fps 60 --write-movie gait.avi --script tools/preview_gait.gd -- --loop
+```
 
 ## Deliberate limitations / later work
 

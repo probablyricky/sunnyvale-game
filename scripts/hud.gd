@@ -56,7 +56,7 @@ func _draw() -> void:
 	if driving:
 		text(Vector2(right + 16, view.y - 100), "%03d" % roundi(world.car.speed_kph()), 52)
 		text(Vector2(right + 133, view.y - 106), "KM/H", 15, MUTED)
-		var gear: String = "R" if world.car.linear_velocity.dot(world.car.global_basis.z) < -0.5 else "D"
+		var gear: String = world.car.gear_label()
 		text(Vector2(right + 19, view.y - 75), "%s   /   SPACE  HANDBRAKE" % gear, 12, MUTED)
 	else:
 		text(Vector2(right + 18, view.y - 119), "Take the long way.", 20)

@@ -27,4 +27,10 @@ jobs:
           Godot_v4.4.1-stable_linux.x86_64 --headless --path . --editor --import --quit 2>&1 | tee import.log
           ! grep -E 'SCRIPT ERROR|Parse Error|Compile Error' import.log
       - name: Real scene physics smoke test
-        run: Godot_v4.4.1-stable_linux.x86_64 --headless --path . --script tests/smoke.gd
+        run: |
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path . --fixed-fps 60 --script tests/smoke.gd 2>&1 | tee smoke.log
+          ! grep -E 'SCRIPT ERROR|^ERROR:' smoke.log
+      - name: Foot planting, gait, and handling regressions
+        run: |
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path . --fixed-fps 60 --script tests/motion.gd 2>&1 | tee motion.log
+          ! grep -E 'SCRIPT ERROR|^ERROR:' motion.log

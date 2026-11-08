@@ -23,4 +23,5 @@ environment/defaults/default_clear_color=Color(0.72, 0.83, 0.84, 1)
 
 [physics]
 common/physics_ticks_per_second=60
+common/physics_interpolation=true
 3d/default_gravity=18.0
