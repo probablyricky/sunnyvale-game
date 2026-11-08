@@ -1,8 +1,8 @@
 extends CharacterBody3D
 
 const Rig = preload("res://scripts/character_rig.gd")
-const WALK_SPEED := 2.2
-const JOG_SPEED := 5.0
+const WALK_SPEED := 1.8
+const JOG_SPEED := 4.5
 
 var enabled := true
 var input_enabled := true

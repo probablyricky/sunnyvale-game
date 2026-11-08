@@ -37,6 +37,7 @@ func run() -> void:
 	player.camera = camera
 	await ticks(50)
 	await walk_checks()
+	await transition_checks()
 	player.queue_free()
 	car = Car.new()
 	car.position = Vector3(0, 1, 0)
@@ -60,12 +61,19 @@ func walk_checks() -> void:
 	var left_knee_min := PI
 	var left_knee_max := 0.0
 	var segment_error := 0.0
+	var support_flex := PI
+	var arm_error := 0.0
+	var hip_step := 0.0
+	var previous_hip: float = rig.body.position.y
 	Input.action_press("forward")
 	await ticks(30)
+	previous_hip = rig.body.position.y
 	old_positions = [rig.feet[0].position, rig.feet[1].position]
 	old_planted = [rig.feet[0].planted, rig.feet[1].planted]
 	for frame in range(240):
 		await ticks(1)
+		hip_step = maxf(hip_step, absf(rig.body.position.y - previous_hip))
+		previous_hip = rig.body.position.y
 		for i in range(2):
 			var foot = rig.feet[i]
 			if foot.planted and old_planted[i]:
@@ -79,8 +87,12 @@ func walk_checks() -> void:
 			segment_error = maxf(segment_error, absf(foot.upper.basis.y.length() - rig.THIGH))
 			segment_error = maxf(segment_error, absf(foot.lower.basis.y.length() - rig.SHIN))
 			max_clearance = maxf(max_clearance, foot.position.y)
-			for sole in [Vector3(0, -0.5, 0), Vector3(0, -0.32, -0.35), Vector3(0, -0.32, 0.35)]:
+			for sole in [Vector3(0, -rig.SOLE, 0.09), Vector3(0, -rig.SOLE, -0.20), Vector3(0, -rig.SOLE, 0)]:
 				min_sole = minf(min_sole, (foot.shoe.global_transform * sole).y)
+			if foot.planted:
+				support_flex = minf(support_flex, PI - (foot.hip - foot.knee).angle_to(foot.ankle - foot.knee))
+			arm_error = maxf(arm_error, absf(rig.arms[i].upper.basis.y.length() - rig.UPPER_ARM))
+			arm_error = maxf(arm_error, absf(rig.arms[i].lower.basis.y.length() - rig.FOREARM))
 			if i == 0:
 				var bend: float = (foot.hip - foot.knee).angle_to(foot.ankle - foot.knee)
 				left_knee_min = minf(left_knee_min, bend)
@@ -90,8 +102,13 @@ func walk_checks() -> void:
 	check(leg_error < 0.012, "Two-bone IK preserves thigh/shin lengths (%.4f m error)" % leg_error)
 	check(segment_error < 0.012, "Rendered limb transforms preserve local bone axes")
 	check(left_knee_max - left_knee_min > 0.5, "Knees flex through swing instead of rigid leg pendulums")
-	check(max_clearance > 0.10 and max_clearance < 0.16, "Swing foot clears floor without exaggerated marching")
+	check(max_clearance > 0.065 and max_clearance < 0.09, "Walk has low, ground-skimming recovery rather than marching (%.3f m)" % max_clearance)
 	check(min_sole >= -0.025, "Shoe soles do not sink through floor (%.4f m)" % min_sole)
+	check(support_flex > 0.14, "Support knee stays soft instead of locking (%.1f degrees minimum)" % rad_to_deg(support_flex))
+	check(hip_step < 0.025, "Pelvis loads smoothly without frame-to-frame height snaps (%.4f m)" % hip_step)
+	check(arm_error < 0.001, "Arm swing preserves upper-arm and forearm lengths (%.4f m)" % arm_error)
+	check(rig.chest.rotation.y * rig.body.rotation.y < 0, "Chest counter-rotates against the pelvis")
+	check(rig.feet[0].shoe.mesh.get_aabb().size.z > 0.27, "Procedural shoes retain a readable adult-length heel and toe")
 	check(absf(player.motion_velocity.length() - player.WALK_SPEED) < 0.05, "Walk pace matches grounded animation speed")
 	Input.action_press("sprint")
 	var jog_error := 0.0
@@ -101,7 +118,7 @@ func walk_checks() -> void:
 		min_hip = minf(min_hip, rig.body.position.y)
 		for foot in rig.feet:
 			jog_error = maxf(jog_error, absf(foot.knee.distance_to(foot.ankle) - rig.SHIN))
-	check(rig.jog_blend > 0.95 and player.motion_velocity.length() > 4.9, "Shift blends into longer-stride, bent-arm jog")
+	check(rig.jog_blend > 0.95 and absf(player.motion_velocity.length() - player.JOG_SPEED) < 0.05, "Shift blends into longer-stride, bent-arm jog")
 	check(jog_error < 0.012 and min_hip > 0.73, "Jog keeps limb lengths without overextending or deep crouching (%.4f m, hip %.3f m)" % [jog_error, min_hip])
 	Input.action_release("sprint")
 	Input.action_release("forward")
@@ -135,6 +152,47 @@ func walk_checks() -> void:
 	check(player.motion_velocity.length() < 0.05 and rig.gait_blend < 0.01, "Blocked movement stops gait instead of walking against wall")
 	Input.action_release("forward")
 	wall.queue_free()
+
+func transition_checks() -> void:
+	var rig: Node3D = player.visual
+	await ticks(100)
+	var idle_flex := 0.0
+	for foot in rig.feet:
+		idle_flex = maxf(idle_flex, PI - (foot.hip - foot.knee).angle_to(foot.ankle - foot.knee))
+	check(idle_flex < 0.35 and rig.body.position.y > 0.967, "Relaxed idle stands taller than loaded gait without locking (%.1f degrees)" % rad_to_deg(idle_flex))
+	var foot_step := 0.0
+	var hip_step := 0.0
+	var min_hip := 2.0
+	var leg_error := 0.0
+	var last_hip: float = rig.body.position.y
+	var last_feet: Array[Vector3] = [rig.feet[0].shoe.global_position, rig.feet[1].shoe.global_position]
+	var sequence := [["forward", 7, false], ["", 4, false], ["back", 10, false], ["", 8, false],
+		["right", 25, false], ["left", 30, true], ["forward", 38, true], ["back", 38, true],
+		["", 10, false], ["forward", 9, false], ["", 6, false], ["left", 18, false]]
+	for entry in sequence:
+		for action in ["forward", "back", "left", "right", "sprint"]:
+			Input.action_release(action)
+		if not entry[0].is_empty():
+			Input.action_press(entry[0])
+		if entry[2]:
+			Input.action_press("sprint")
+		for frame in range(entry[1]):
+			await ticks(1)
+			hip_step = maxf(hip_step, absf(rig.body.position.y - last_hip))
+			min_hip = minf(min_hip, rig.body.position.y)
+			last_hip = rig.body.position.y
+			for i in range(2):
+				var foot = rig.feet[i]
+				foot_step = maxf(foot_step, foot.shoe.global_position.distance_to(last_feet[i]))
+				last_feet[i] = foot.shoe.global_position
+				leg_error = maxf(leg_error, absf(foot.knee.distance_to(foot.ankle) - rig.SHIN))
+	check(foot_step < 0.28, "Rapid taps, restarts and 180-degree turns do not teleport shoes (%.3f m/frame)" % foot_step)
+	check(hip_step < 0.035 and min_hip > 0.78, "Rapid transitions preserve smooth body loading without crouch pops (%.3f m/frame, hip %.3f m)" % [hip_step, min_hip])
+	check(leg_error < 0.012, "Rapid turns preserve anatomical leg reach (%.4f m error)" % leg_error)
+	for action in ["forward", "back", "left", "right", "sprint"]:
+		Input.action_release(action)
+	await ticks(120)
+	check(rig.feet[0].planted and rig.feet[1].planted, "Interrupted stop/restart sequence returns to stable two-foot idle")
 
 func driving_checks() -> void:
 	car.controlled = true

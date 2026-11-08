@@ -52,8 +52,8 @@ func run() -> void:
 	await physics_frame
 	for frame in range(150):
 		for player in characters:
-			player.position.z -= 2.2 / 60
-			player.visual.animate(1.0 / 60, Vector3(0, 0, -2.2), Vector3.ZERO, true)
+			player.position.z -= Player.WALK_SPEED / 60
+			player.visual.animate(1.0 / 60, Vector3(0, 0, -Player.WALK_SPEED), Vector3.ZERO, true)
 		if frame == 149:
 			camera.position.z = characters[0].position.z - 4.4
 			camera.look_at(Vector3(0, 0.9, characters[0].position.z))
@@ -99,8 +99,8 @@ func render_loop() -> void:
 	var previous_speed := 0.0
 	for frame in range(420):
 		var time := frame / 60.0
-		var speed := 2.2 * smoothstep(0.3, 0.65, time)
-		speed = lerpf(speed, 5.0, smoothstep(3.0, 3.5, time))
+		var speed := Player.WALK_SPEED * smoothstep(0.3, 0.65, time)
+		speed = lerpf(speed, Player.JOG_SPEED, smoothstep(3.0, 3.5, time))
 		speed *= 1 - smoothstep(5.5, 5.9, time)
 		player.position.z -= speed / 60
 		player.visual.animate(1.0 / 60, Vector3(0, 0, -speed), Vector3(0, 0, -(speed - previous_speed) * 60), true)

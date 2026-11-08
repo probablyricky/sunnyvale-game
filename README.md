@@ -135,14 +135,18 @@ The extract perimeter has simple visible barriers; this is not an endless map.
 
 ### Walking and driving feel
 
-Walking is a brisk **2.2 m/s**, with Shift blending into a **5 m/s jog**. Cadence
+Walking is a brisk **1.8 m/s**, with Shift blending into a **4.5 m/s jog**. Cadence
 uses actual displacement after collision, not requested input: pushing a wall
 does not play a treadmill animation. Feet hold world-space contact points during
 stance; two-bone leg IK bends the knees, heel/toe roll keeps the contact grounded,
-and swing feet clear the floor. Stopping finishes a short settling step instead
+and shaped shoes roll around their actual heel/toe contacts. Swing recovery is
+low (7.5 cm walking, 16 cm jogging), rather than a high-knee march. Stopping finishes a short settling step instead
 of sliding both shoes to idle. The rig has adult-scale head/body proportions,
-independent elbows, counter-swinging arms, hip/shoulder weight shift, acceleration
-lean, and restrained idle breathing. This is procedural animation, not motion
+fixed-length arm swing with aligned wrists, independent chest/pelvis counter-rotation,
+support-side weight shift, acceleration lean, and a taller, relaxed breathing idle.
+Landing anticipation and swing-leg reach limits avoid forcing the pelvis into a
+crouch during turns. Interrupted steps retain their progress; a minimum swing
+time prevents fast foot teleports during brief taps or reversals. This is procedural animation, not motion
 capture or an imported character asset. Recovery and vehicle exit replant the feet.
 
 The car has progressive AWD throttle, smoothed speed-sensitive steering, and
@@ -155,7 +159,11 @@ restores grip. Damped suspension, axle anti-roll forces, and ground-only lateral
 stability assistance give some weight transfer without making the hatchback easy
 to roll. Reset clears pedal/steering/gear state. The chase camera maintains a
 level horizon, smooths suspension motion, looks slightly ahead, and gently widens
-at speed; it raycasts to avoid walls. Physics interpolation smooths the character
+at speed. A swept camera volume checks both the desired orbit and its smoothed
+position, so interpolation cannot carry the near plane into a wall. When a wall
+would force an extreme close-up, the camera selects an open neighboring orbit.
+The on-foot probe also includes the car rather than passing through it.
+Physics interpolation smooths the character
 and car between 60 Hz updates, with an independently updated interpolated-target
 camera. This is arcade physics, not a simulation.
 
@@ -192,11 +200,13 @@ exiting, remote tile unloading/reloading, and recovery. It returns nonzero on
 failure. The importer tests projection, clipping, negative tile coordinates,
 long-segment splitting, ring stitching, geometry allowlisting, and bundled data.
 The isolated motion/handling test checks foot-lock drift, alternating cadence,
-knee flexion and limb lengths, floor clearance, walking/jogging/stopping/reversal,
-idle stability, collision-blocked gait, torque ramp, coasting, four-wheel braking,
+knee loading and limb lengths, floor clearance, walking/jogging/stopping/reversal,
+relaxed idle, rapid taps/restarts and 180-degree turns, pelvis/shoe continuity,
+chest counter-rotation, collision-blocked gait, torque ramp, coasting, four-wheel braking,
 gear changes, steering take-up/recentering, corner stability, and handbrake grip.
 CI also rejects script errors explicitly, since Godot can log a runtime script
-error without returning a failing exit code. These checks do not establish
+error without returning a failing exit code. World checks also exercise camera
+obstruction recovery and collision-safe orbit interpolation. These checks do not establish
 subjective game feel or substitute for Windows graphics/driver playtesting.
 
 For a deterministic rendered animation study (not an interactive playtest):

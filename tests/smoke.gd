@@ -104,7 +104,46 @@ func run() -> void:
 	world.reset_game()
 	await ticks(40)
 	check(world.player.global_position.distance_to(world.car.global_position) < 5, "Recovery returns character and car to spawn")
+	await camera_checks(world)
 	print("SMOKE RESULT: %d failures" % failures)
 	world.queue_free()
 	await process_frame
 	quit(0 if failures == 0 else 1)
+
+func camera_checks(world: Node3D) -> void:
+	world.player.set_physics_process(false)
+	world.player.global_position = Vector3(5000, 0, 5000)
+	world.player.reset_physics_interpolation()
+	world.streamer.set_process(false)
+	var wall := StaticBody3D.new()
+	world.add_child(wall)
+	SliceShapes.collider(wall, Vector3(8, 5, 0.5), world.player.global_position + Vector3(0, 2, 1))
+	await ticks(2)
+	world.yaw = 0
+	world.pitch = 0.32
+	world.camera.global_position = world.player.global_position + Vector3(0, 2, 4)
+	world.update_camera(1.0)
+	for frame in range(60):
+		world.update_camera(1.0 / 60)
+	var offset: Vector3 = world.camera.global_position - world.camera_focus
+	check(offset.z > 0 and absf(offset.x) < 0.05, "Near-wall camera keeps the player's chosen side instead of swapping orbit")
+	var sight := PhysicsRayQueryParameters3D.create(world.camera.global_position, world.player.global_position + Vector3.UP * 0.05, 0xFFFFFFFF, [world.player.get_rid()])
+	check(offset.y > 1.0 and world.get_world_3d().direct_space_state.intersect_ray(sight).is_empty(), "Near-wall camera rises over the shoulder with feet in clear view (%.2f m up)" % offset.y)
+	var yaws: Array[float] = []
+	for frame in range(60):
+		world.update_camera(1.0 / 60)
+		var o: Vector3 = world.camera.global_position - world.camera_focus
+		yaws.append(atan2(o.x, o.z))
+	check(absf(yaws.max() - yaws.min()) < 0.01, "Camera holds steady against a wall without mouse input")
+	var clear := true
+	var query := PhysicsShapeQueryParameters3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.20
+	query.shape = sphere
+	for frame in range(80):
+		world.yaw += 0.08
+		world.update_camera(1.0 / 60)
+		query.transform = world.camera.global_transform
+		clear = clear and world.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+	check(clear, "Orbit smoothing never interpolates the camera inside a wall")
+	wall.queue_free()
