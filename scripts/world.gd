@@ -1,0 +1,220 @@
+extends Node3D
+
+enum PlayerState { OnFoot, Driving }
+const Player = preload("res://scripts/player.gd")
+const Car = preload("res://scripts/car.gd")
+const Streamer = preload("res://scripts/chunk_streamer.gd")
+const HUD = preload("res://scripts/hud.gd")
+var state := PlayerState.OnFoot
+var player: CharacterBody3D
+var car: VehicleBody3D
+var camera: Camera3D
+var streamer: Node3D
+var hud: Control
+var manifest: Dictionary
+var yaw := 0.0
+var pitch := 0.32
+var mouse_idle := 0.0
+var message := ""
+var message_time := 0.0
+var input_captured := true
+
+func _ready() -> void:
+	setup_input()
+	var file := FileAccess.open("res://assets/map/manifest.json", FileAccess.READ)
+	if file == null:
+		push_error("Missing map. Run python tools/import_osm.py first.")
+		get_tree().quit(1)
+		return
+	manifest = JSON.parse_string(file.get_as_text())
+	setup_environment()
+	setup_ground()
+	car = Car.new()
+	car.position = Vector3(float(manifest.spawn[0]), 1.0, float(manifest.spawn[1]))
+	car.rotation.y = float(manifest.heading)
+	add_child(car)
+	player = Player.new()
+	player.position = car.position + car.basis.x * 3.2
+	player.position.y = 0.2
+	add_child(player)
+	camera = Camera3D.new()
+	camera.fov = 64
+	camera.far = 1800
+	camera.current = true
+	add_child(camera)
+	player.camera = camera
+	yaw = car.rotation.y + PI
+	streamer = Streamer.new()
+	add_child(streamer)
+	streamer.configure(manifest, player)
+	hud = HUD.new()
+	hud.world = self
+	var canvas := CanvasLayer.new()
+	canvas.add_child(hud)
+	add_child(canvas)
+	set_mouse_capture(true)
+	update_camera(1.0)
+
+func set_mouse_capture(captured: bool) -> void:
+	input_captured = captured
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if captured else Input.MOUSE_MODE_VISIBLE
+	player.input_enabled = captured
+	car.input_enabled = captured
+
+func setup_input() -> void:
+	var keys := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "interact": KEY_E, "handbrake": KEY_SPACE, "sprint": KEY_SHIFT, "reset": KEY_R, "release_mouse": KEY_ESCAPE}
+	for action: String in keys:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		var event := InputEventKey.new()
+		event.physical_keycode = keys[action]
+		InputMap.action_add_event(action, event)
+
+func setup_environment() -> void:
+	var environment := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color("739ba5")
+	sky_material.sky_horizon_color = Color("c0d4d2")
+	sky_material.ground_horizon_color = Color("c0d4d2")
+	sky_material.ground_bottom_color = Color("9fa27c")
+	sky.sky_material = sky_material
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("d5e3dc")
+	env.ambient_light_energy = 0.4
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.fog_enabled = true
+	env.fog_light_color = Color("d7dcc6")
+	env.fog_density = 0.00032
+	environment.environment = env
+	add_child(environment)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-36, -28, 0)
+	sun.light_color = Color("fff1d9")
+	sun.light_energy = 0.85
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 220
+	add_child(sun)
+
+func setup_ground() -> void:
+	var bounds: Array = manifest.bounds
+	var width := float(bounds[2]) - float(bounds[0])
+	var depth := float(bounds[3]) - float(bounds[1])
+	var center := Vector3((float(bounds[0]) + float(bounds[2])) / 2, -0.5, (float(bounds[1]) + float(bounds[3])) / 2)
+	var body := StaticBody3D.new()
+	add_child(body)
+	SliceShapes.collider(body, Vector3(width, 1, depth), center)
+	SliceShapes.box(body, Vector3(width, 1, depth), center, Color("899c78"))
+	# Physical perimeter: the prototype ends at the imported extract, never at an invisible fall.
+	for side in [-1, 1]:
+		var z := float(bounds[1]) if side == -1 else float(bounds[3])
+		SliceShapes.collider(body, Vector3(width, 3, 1), Vector3(center.x, 1.5, z))
+		SliceShapes.box(body, Vector3(width, 0.65, 1), Vector3(center.x, 0.325, z), Color("cbbd98"))
+		var x := float(bounds[0]) if side == -1 else float(bounds[2])
+		SliceShapes.collider(body, Vector3(1, 3, depth), Vector3(x, 1.5, center.z))
+		SliceShapes.box(body, Vector3(1, 0.65, depth), Vector3(x, 0.325, center.z), Color("cbbd98"))
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("release_mouse"):
+		set_mouse_capture(not input_captured)
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		set_mouse_capture(true)
+	if event is InputEventMouseMotion and input_captured:
+		yaw -= event.relative.x * 0.003
+		pitch = clampf(pitch + event.relative.y * 0.003, -0.10, 1.05)
+		mouse_idle = 0
+	if event.is_action_pressed("interact") and input_captured:
+		interact()
+	if event.is_action_pressed("reset"):
+		reset_game()
+
+func active_body() -> Node3D:
+	return car if state == PlayerState.Driving else player
+
+func can_enter() -> bool:
+	return player.global_position.distance_to(car.global_position) < 4.5 and car.linear_velocity.length() < 1.5
+
+func interact() -> void:
+	if state == PlayerState.OnFoot:
+		if not can_enter():
+			return
+		state = PlayerState.Driving
+		player.set_enabled(false)
+		car.controlled = true
+		streamer.target = car
+		yaw = car.rotation.y + PI
+	else:
+		if car.linear_velocity.length() > 1.5:
+			toast("Stop the car before getting out")
+			return
+		var exit_position := find_exit()
+		if exit_position == Vector3.INF:
+			toast("No room to exit — move away from the wall")
+			return
+		state = PlayerState.OnFoot
+		car.controlled = false
+		player.global_position = exit_position
+		player.set_enabled(true)
+		streamer.target = player
+	streamer.refresh()
+
+func find_exit() -> Vector3:
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.4
+	capsule.height = 1.8
+	for offset: Vector3 in [Vector3(2.5, 0, 0), Vector3(-2.5, 0, 0), Vector3(0, 0, -3.3)]:
+		var pos := car.global_position + car.global_basis.orthonormalized() * offset
+		var ray := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 4, pos + Vector3.DOWN * 5)
+		ray.exclude = [car.get_rid(), player.get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if hit.is_empty() or hit.normal.y < 0.7:
+			continue
+		pos = hit.position + Vector3.UP * 0.08
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = capsule
+		query.transform = Transform3D(Basis.IDENTITY, pos + Vector3.UP * 0.95)
+		query.exclude = [player.get_rid()]
+		if get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
+			return pos
+	return Vector3.INF
+
+func reset_game() -> void:
+	car.reset_to_spawn()
+	if state == PlayerState.OnFoot:
+		player.global_position = car.global_position + car.global_basis.x * 3.2
+		player.global_position.y = 0.15
+		player.velocity = Vector3.ZERO
+	streamer.refresh()
+	toast("Back at the starting street")
+
+func toast(text: String) -> void:
+	message = text
+	message_time = 3.0
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(camera):
+		return
+	mouse_idle += delta
+	message_time = maxf(0, message_time - delta)
+	update_camera(delta)
+	if active_body().global_position.y < -8:
+		reset_game()
+
+func update_camera(delta: float) -> void:
+	var driving := state == PlayerState.Driving
+	var target := active_body().global_position + Vector3.UP * (1.1 if driving else 1.35)
+	if driving and mouse_idle > 1.6 and car.linear_velocity.length() > 2:
+		yaw = lerp_angle(yaw, car.rotation.y + PI, 1.8 * delta)
+	var distance := 8.4 if driving else 5.8
+	var desired := target + Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * distance
+	var query := PhysicsRayQueryParameters3D.create(target, desired)
+	query.exclude = [player.get_rid(), car.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		desired = hit.position + hit.normal * 0.3
+	camera.global_position = camera.global_position.lerp(desired, 1 - exp(-12 * delta))
+	if camera.global_position.distance_to(target) > 0.1:
+		camera.look_at(target)
