@@ -104,6 +104,21 @@ func run() -> void:
 	world.reset_game()
 	await ticks(40)
 	check(world.player.global_position.distance_to(world.car.global_position) < 5, "Recovery returns character and car to spawn")
+	world.yaw = world.car.rotation.y + PI
+	world.pitch = 0.32
+	Input.action_press("left")
+	await ticks(360)
+	Input.action_release("left")
+	Input.action_press("back")
+	await ticks(180)
+	Input.action_release("back")
+	await ticks(60)
+	var point := PhysicsPointQueryParameters3D.new()
+	point.position = world.camera.global_position
+	var gap: float = world.camera.global_position.distance_to(world.camera_focus)
+	check(gap > 1.0 and world.get_world_3d().direct_space_state.intersect_point(point, 1).is_empty(), "Camera does not collapse into the character with its back to a building (%.2f m)" % gap)
+	world.reset_game()
+	await ticks(40)
 	await camera_checks(world)
 	print("SMOKE RESULT: %d failures" % failures)
 	world.queue_free()
@@ -147,3 +162,14 @@ func camera_checks(world: Node3D) -> void:
 		clear = clear and world.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 	check(clear, "Orbit smoothing never interpolates the camera inside a wall")
 	wall.queue_free()
+	var side_wall := StaticBody3D.new()
+	world.add_child(side_wall)
+	SliceShapes.collider(side_wall, Vector3(0.5, 5, 8), world.player.global_position + Vector3(0.28 + 0.25, 2, 0))
+	await ticks(2)
+	world.yaw = 0
+	world.pitch = 0.32
+	world.update_camera(1.0)
+	for frame in range(90):
+		world.update_camera(1.0 / 60)
+	check(world.camera.global_position.distance_to(world.camera_focus) > 2.0, "Camera stays out of the character when shoulder-to-wall (%.2f m)" % world.camera.global_position.distance_to(world.camera_focus))
+	side_wall.queue_free()

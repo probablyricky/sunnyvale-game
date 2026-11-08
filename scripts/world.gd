@@ -228,6 +228,15 @@ func update_camera(delta: float) -> void:
 		target = clip_camera(body_focus, target)
 	if driving and mouse_idle > 1.6 and car.linear_velocity.length() > 2:
 		yaw = lerp_angle(yaw, atan2(body_transform.basis.z.x, body_transform.basis.z.z) + PI, 1 - exp(-2.8 * delta))
+	if not driving:
+		# Back pressed to a wall: slide the focus off it so the camera has room
+		# to look down over the shoulder instead of collapsing into the body.
+		var behind := PhysicsRayQueryParameters3D.create(body_focus, body_focus + Vector3(sin(yaw), 0, cos(yaw)) * 0.9, 0xFFFFFFFF, [player.get_rid()])
+		var wall_hit := get_world_3d().direct_space_state.intersect_ray(behind)
+		if not wall_hit.is_empty():
+			var away: Vector3 = wall_hit.normal * Vector3(1, 0, 1)
+			if away.length() > 0.1:
+				target += away.normalized() * (0.9 - body_focus.distance_to(wall_hit.position)) * 0.7
 	if camera_focus.distance_to(target) > 15 or delta >= 1:
 		camera_focus = target
 	else:
@@ -238,9 +247,19 @@ func update_camera(delta: float) -> void:
 	var minimum := 3.8 if driving else 2.8
 	# Near walls, rise over the player's chosen side and look down instead of
 	# auto-orbiting, so camera-relative WASD keeps its meaning.
-	var crowding := clampf((minimum - camera_focus.distance_to(camera_orbit(yaw, pitch, distance))) / (minimum - 1.0), 0, 1)
-	wall_lift = crowding if delta >= 1 else lerpf(wall_lift, crowding, 1 - exp(-(8.0 if crowding > wall_lift else 2.0) * delta))
-	var desired := camera_orbit(yaw, lerpf(pitch, maxf(pitch, 0.95 if driving else 1.2), wall_lift), distance)
+	var high := maxf(pitch, 0.95 if driving else 1.2)
+	var room := camera_focus.distance_to(camera_orbit(yaw, pitch, distance))
+	var lift_target := 0.0
+	if room < minimum:
+		# Rise only as far as it actually buys room: lifting into an eave or
+		# overhang would collapse the camera into the character.
+		for t in [0.33, 0.66, 1.0, 1.25]:
+			var lifted := camera_focus.distance_to(camera_orbit(yaw, lerpf(pitch, high, t), distance))
+			if lifted > room + 0.15:
+				room = lifted
+				lift_target = t
+	wall_lift = lift_target if delta >= 1 else lerpf(wall_lift, lift_target, 1 - exp(-(8.0 if lift_target > wall_lift else 2.0) * delta))
+	var desired := camera_orbit(yaw, lerpf(pitch, high, wall_lift), distance)
 	var eased := desired if delta >= 1 else camera.global_position.lerp(desired, 1 - exp(-12 * delta))
 	var clipped := clip_camera(camera_focus, eased)
 	var reach := camera_focus.distance_to(clipped)
@@ -256,7 +275,17 @@ func camera_orbit(angle: float, elevation: float, distance: float) -> Vector3:
 	return clip_camera(camera_focus, camera_focus + offset)
 
 func clip_camera(focus: Vector3, desired: Vector3) -> Vector3:
-	camera_probe.transform = Transform3D(Basis.IDENTITY, focus)
-	camera_probe.motion = desired - focus
-	var fractions := get_world_3d().direct_space_state.cast_motion(camera_probe)
-	return focus.lerp(desired, fractions[0])
+	var space := get_world_3d().direct_space_state
+	# When the player is pressed against a wall or the car the probe starts in
+	# contact and the sweep stalls at the focus; nudge the start off the surface.
+	var start := focus
+	camera_probe.motion = Vector3.ZERO
+	for attempt in range(3):
+		camera_probe.transform = Transform3D(Basis.IDENTITY, start)
+		var rest := space.get_rest_info(camera_probe)
+		if rest.is_empty():
+			break
+		start += rest.normal * 0.06
+	camera_probe.transform = Transform3D(Basis.IDENTITY, start)
+	camera_probe.motion = desired - start
+	return start.lerp(desired, space.cast_motion(camera_probe)[0])
