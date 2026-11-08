@@ -195,7 +195,9 @@ func animate(delta: float, motion: Vector3, acceleration: Vector3, grounded: boo
 			phase = 0.30
 		var cycle_length := lerpf(WALK_CYCLE, JOG_CYCLE, jog_blend)
 		var stance := lerpf(0.60, 0.31, jog_blend)
-		phase = fposmod(phase + speed * delta / cycle_length, 1.0)
+		# Once in full gait, keep a minimum cadence so a reversal through near-zero
+		# speed steps through instead of freezing in a wide split stance.
+		phase = fposmod(phase + maxf(speed, smoothstep(0.4, 0.8, gait_blend)) * delta / cycle_length, 1.0)
 		for i in range(2):
 			move_foot(i, delta, motion, fposmod(phase + i * 0.5, 1.0), stance, cycle_length)
 	elif grounded:
