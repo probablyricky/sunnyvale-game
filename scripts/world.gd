@@ -229,12 +229,14 @@ func update_camera(delta: float) -> void:
 		target = clip_camera(body_focus, target)
 	if driving and mouse_idle > 1.6 and car.linear_velocity.length() > 2:
 		yaw = lerp_angle(yaw, atan2(body_transform.basis.z.x, body_transform.basis.z.z) + PI, 1 - exp(-2.8 * delta))
+	var back_gap := 99.0
 	if not driving:
 		# Back pressed to a wall: slide the focus off it so the camera has room
 		# to look down over the shoulder instead of collapsing into the body.
 		var behind := PhysicsRayQueryParameters3D.create(body_focus, body_focus + Vector3(sin(yaw), 0, cos(yaw)) * 1.6, 0xFFFFFFFF, [player.get_rid()])
 		var wall_hit := get_world_3d().direct_space_state.intersect_ray(behind)
 		if not wall_hit.is_empty():
+			back_gap = body_focus.distance_to(wall_hit.position)
 			var away: Vector3 = wall_hit.normal * Vector3(1, 0, 1)
 			if away.length() > 0.1:
 				target += away.normalized() * (1.6 - body_focus.distance_to(wall_hit.position)) * 0.8
@@ -255,6 +257,15 @@ func update_camera(delta: float) -> void:
 	# A shorter over-the-shoulder view still frames the whole body; only lift
 	# when even that doesn't fit.
 	var tight := 3.0 if driving else 2.2
+	# Standing still with your back flush to a wall, any view from behind looks
+	# straight down onto the shoulders. Once both the player and the mouse are
+	# idle, ease the camera along the wall towards a side view; it never turns
+	# while you're steering or moving, so WASD doesn't shift under your fingers.
+	if not driving and back_gap < 0.5 and room < tight and mouse_idle > 0.6 and player.motion_velocity.length() < 0.1 and delta < 1:
+		for swing in [0.6, -0.6, 1.0, -1.0]:
+			if camera_focus.distance_to(camera_orbit(yaw + swing, pitch, distance)) > tight + 0.3:
+				yaw = lerp_angle(yaw, yaw + swing, 1 - exp(-1.2 * delta))
+				break
 	if room < tight:
 		# Rise only as far as it actually buys room: lifting into an eave or
 		# overhang would collapse the camera into the character.
