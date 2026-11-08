@@ -20,6 +20,7 @@ var message_time := 0.0
 var input_captured := true
 var camera_focus := Vector3.ZERO
 var camera_reach := 100.0
+var camera_debug := OS.has_environment("SLICE_CAMERA_DEBUG")
 var wall_lift := 0.0
 var camera_probe := PhysicsShapeQueryParameters3D.new()
 
@@ -248,14 +249,17 @@ func update_camera(delta: float) -> void:
 	# Near walls, rise over the player's chosen side and look down instead of
 	# auto-orbiting, so camera-relative WASD keeps its meaning.
 	var high := maxf(pitch, 0.95 if driving else 1.2)
+	var head := body_transform.origin + Vector3.UP * 1.65
 	var room := camera_focus.distance_to(camera_orbit(yaw, pitch, distance))
 	var lift_target := 0.0
 	if room < minimum:
 		# Rise only as far as it actually buys room: lifting into an eave or
 		# overhang would collapse the camera into the character.
 		for t in [0.33, 0.66, 1.0, 1.25]:
-			var lifted := camera_focus.distance_to(camera_orbit(yaw, lerpf(pitch, high, t), distance))
-			if lifted > room + 0.15:
+			var candidate := camera_orbit(yaw, lerpf(pitch, high, t), distance)
+			var lifted := camera_focus.distance_to(candidate)
+			# Never trade a tight shoulder view for one parked on top of the head.
+			if lifted > room + 0.15 and (driving or candidate.distance_to(head) > 0.9):
 				room = lifted
 				lift_target = t
 	wall_lift = lift_target if delta >= 1 else lerpf(wall_lift, lift_target, 1 - exp(-(8.0 if lift_target > wall_lift else 2.0) * delta))
@@ -267,6 +271,16 @@ func update_camera(delta: float) -> void:
 	# obstructions during quick reversals don't pump the framing in and out.
 	camera_reach = reach if delta >= 1 or reach < camera_reach else lerpf(camera_reach, reach, 1 - exp(-2.5 * delta))
 	camera.global_position = camera_focus + (clipped - camera_focus).normalized() * minf(camera_reach, reach)
+	if not driving:
+		# Last resort in a tight spot: hide the character rather than fill the
+		# screen with the inside of its head.
+		var head_gap := camera.global_position.distance_to(head)
+		if head_gap < 0.55:
+			player.visual.visible = false
+		elif head_gap > 0.8:
+			player.visual.visible = true
+	if camera_debug and camera.global_position.distance_to(camera_focus) < 1.2 and Engine.get_process_frames() % 30 == 0:
+		print("camera crowded: gap=%.2f lift=%.2f yaw=%.2f pitch=%.2f player=%s" % [camera.global_position.distance_to(camera_focus), wall_lift, yaw, pitch, body_transform.origin])
 	if camera.global_position.distance_to(camera_focus) > 0.1:
 		camera.look_at(camera_focus)
 
