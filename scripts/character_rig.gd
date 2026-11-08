@@ -136,7 +136,11 @@ func ground_point(point: Vector3) -> Vector3:
 	return hit.position if not hit.is_empty() else Vector3(point.x, global_position.y, point.z)
 
 func rest_point(index: int) -> Vector3:
-	return ground_point(to_global(Vector3((-1 if index == 0 else 1) * HIP_WIDTH, 0, 0)))
+	# Contrapposto: weight on the left leg, right foot relaxed slightly forward and out.
+	return ground_point(to_global(Vector3(-HIP_WIDTH, 0, 0.01) if index == 0 else Vector3(HIP_WIDTH + 0.03, 0, -0.08)))
+
+func rest_toe_out(index: int) -> float:
+	return -0.07 if index == 0 else 0.2
 
 func reset_feet() -> void:
 	phase = 0.12
@@ -151,7 +155,7 @@ func reset_feet() -> void:
 		var foot := feet[i]
 		foot.anchor = rest_point(i)
 		foot.position = foot.anchor
-		foot.yaw = global_rotation.y - (-1 if i == 0 else 1) * 0.055
+		foot.yaw = global_rotation.y - rest_toe_out(i)
 		foot.pitch = 0
 		foot.planted = true
 		foot.settling = false
@@ -210,7 +214,7 @@ func move_foot(index: int, delta: float, motion: Vector3, cycle: float, stance: 
 	foot.stance = move_toward(foot.stance, stance, delta * 0.7)
 	var side := (-1 if index == 0 else 1) * HIP_WIDTH
 	var offset := to_local(foot.position) - Vector3(side, 0, 0)
-	var misplaced := absf(offset.x) > 0.25 or Vector2(offset.x, offset.z).length() > 0.50
+	var misplaced := absf(offset.x) > 0.20 or Vector2(offset.x, offset.z).length() > 0.50
 	var in_stance := cycle < foot.stance and not misplaced and not foot.settling and (foot.planted or (cycle < foot.lift_phase and foot.swing_progress >= 1.0))
 	if in_stance:
 		if not foot.planted:
@@ -276,7 +280,7 @@ func settle_feet(delta: float) -> void:
 		foot.settle_progress = minf(1, foot.settle_progress + delta / 0.20)
 		foot.position = foot.start.lerp(foot.goal, smoothstep(0, 1, foot.settle_progress))
 		foot.position.y += sin(PI * foot.settle_progress) * 0.045
-		foot.yaw = lerp_angle(foot.yaw, global_rotation.y - (-1 if i == 0 else 1) * 0.055, 1 - exp(-15 * delta))
+		foot.yaw = lerp_angle(foot.yaw, global_rotation.y - rest_toe_out(i), 1 - exp(-15 * delta))
 		if foot.settle_progress >= 1:
 			foot.anchor = foot.goal
 			foot.position = foot.anchor
@@ -293,12 +297,14 @@ func pose(delta: float) -> void:
 	var jog_height := 0.94 - cos(cycle * 2 - 1.1) * 0.045
 	var hip_height := lerpf(0.974, lerpf(walk_height, jog_height, jog_blend), gait_blend)
 	hip_height += sin(clock * 2.2) * 0.0015 * (1 - gait_blend)
+	# Slow incommensurate drift keeps consecutive strides from looking copy-pasted.
+	var vary := 1 + sin(clock * 0.73) * 0.05 + sin(clock * 1.91 + 0.6) * 0.03
 	var idle_shift := sin(clock * 0.8) * 0.014
 	var breath := sin(clock * 2.2) * 0.012 * (1 - gait_blend)
-	body.position.x = lerpf(-0.012 + idle_shift, -sin(cycle) * lerpf(0.026, 0.018, jog_blend), gait_blend)
-	body.rotation = Vector3(-lean.x * 0.35, sin(cycle) * lerpf(0.065, 0.09, jog_blend) * gait_blend, lean.y * 0.5 - sin(cycle) * 0.035 * gait_blend + idle_shift * 1.2 * (1 - gait_blend))
-	chest.rotation = Vector3(-lean.x * 0.65 + breath, -sin(cycle) * lerpf(0.115, 0.17, jog_blend) * gait_blend + head_turn * 0.25, -body.rotation.z * 0.65)
-	head.rotation = Vector3(lean.x * 0.9 - breath, -chest.rotation.y * 0.25 + head_turn * 0.75, -body.rotation.z * 0.25)
+	body.position.x = lerpf(-0.024 + idle_shift, -sin(cycle) * lerpf(0.026, 0.018, jog_blend), gait_blend)
+	body.rotation = Vector3(-lean.x * 0.35, sin(cycle) * lerpf(0.065, 0.09, jog_blend) * gait_blend * vary, lean.y * 0.5 - sin(cycle) * 0.035 * gait_blend + (idle_shift * 1.2 - 0.03) * (1 - gait_blend))
+	chest.rotation = Vector3(-lean.x * 0.65 + breath - 0.035, -sin(cycle - 0.2) * lerpf(0.115, 0.17, jog_blend) * gait_blend * vary + head_turn * 0.25, -body.rotation.z * 0.65)
+	head.rotation = Vector3(lean.x * 0.9 - breath + 0.035, -chest.rotation.y * 0.25 + head_turn * 0.75, -body.rotation.z * 0.25)
 	var hard_limit := 2.0
 	for i in range(2):
 		var side := -1 if i == 0 else 1
@@ -331,9 +337,13 @@ func pose(delta: float) -> void:
 		foot.joint.position = foot.knee
 		var upper_body := body.transform * chest.transform
 		var shoulder := upper_body * Vector3(side * 0.215, 0.42, 0)
-		var swing := -cos(cycle + i * PI) * lerpf(0.34, 0.64, jog_blend) * gait_blend
-		var bend := lerpf(0.24, 1.22, jog_blend) + sin(cycle + i * PI) * 0.08 * gait_blend
-		var elbow := shoulder + upper_body.basis * Vector3(side * 0.10, -cos(swing), -sin(swing)).normalized() * UPPER_ARM
+		var swing := 0.05 - cos(cycle - 0.25 + i * PI) * lerpf(0.34, 0.50, jog_blend) * gait_blend * vary
+		# Elbows flex more as the arm comes forward; the hand never rises past chest height.
+		var forward := clampf(swing / 0.5, 0, 1)
+		var bend := lerpf(0.26, 1.05, jog_blend) + forward * lerpf(0.22, 0.30, jog_blend) * gait_blend
+		bend = minf(bend, 1.45 - swing)
+		shoulder += upper_body.basis * Vector3(0, 0, -swing * 0.04)
+		var elbow := shoulder + upper_body.basis * Vector3(side * lerpf(0.16, 0.10, gait_blend), -cos(swing), -sin(swing)).normalized() * UPPER_ARM
 		var hand := elbow + upper_body.basis * Vector3(0, -cos(swing + bend), -sin(swing + bend)) * FOREARM
 		fit_segment(arms[i].upper, shoulder, elbow)
 		fit_segment(arms[i].lower, elbow, hand)
