@@ -19,6 +19,7 @@ var message := ""
 var message_time := 0.0
 var input_captured := true
 var camera_focus := Vector3.ZERO
+var camera_reach := 100.0
 var wall_lift := 0.0
 var camera_probe := PhysicsShapeQueryParameters3D.new()
 
@@ -241,8 +242,12 @@ func update_camera(delta: float) -> void:
 	wall_lift = crowding if delta >= 1 else lerpf(wall_lift, crowding, 1 - exp(-(8.0 if crowding > wall_lift else 2.0) * delta))
 	var desired := camera_orbit(yaw, lerpf(pitch, maxf(pitch, 0.95 if driving else 1.2), wall_lift), distance)
 	var eased := desired if delta >= 1 else camera.global_position.lerp(desired, 1 - exp(-12 * delta))
-	eased = clip_camera(camera_focus, eased)
-	camera.global_position = eased
+	var clipped := clip_camera(camera_focus, eased)
+	var reach := camera_focus.distance_to(clipped)
+	# Pull in instantly for collision safety, but ease back out so brief
+	# obstructions during quick reversals don't pump the framing in and out.
+	camera_reach = reach if delta >= 1 or reach < camera_reach else lerpf(camera_reach, reach, 1 - exp(-2.5 * delta))
+	camera.global_position = camera_focus + (clipped - camera_focus).normalized() * minf(camera_reach, reach)
 	if camera.global_position.distance_to(camera_focus) > 0.1:
 		camera.look_at(camera_focus)
 
