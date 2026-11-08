@@ -259,11 +259,14 @@ func update_camera(delta: float) -> void:
 	var tight := 3.0 if driving else 2.2
 	# Standing still with your back flush to a wall, any view from behind looks
 	# straight down onto the shoulders. Once both the player and the mouse are
-	# idle, ease the camera along the wall towards a side view; it never turns
-	# while you're steering or moving, so WASD doesn't shift under your fingers.
-	if not driving and back_gap < 0.5 and room < tight and mouse_idle > 0.6 and player.motion_velocity.length() < 0.1 and delta < 1:
+	# idle, ease the camera along the wall towards a side view with the legs in
+	# sight; it never turns while a movement key or the mouse is in use.
+	if not driving and back_gap < 0.5 and room < tight and mouse_idle > 0.6 and Input.get_vector("left", "right", "forward", "back").length() < 0.1 and delta < 1:
+		var knees := body_transform.origin + Vector3.UP * 0.5
 		for swing in [0.6, -0.6, 1.0, -1.0]:
-			if camera_focus.distance_to(camera_orbit(yaw + swing, pitch, distance)) > tight + 0.3:
+			var side_view := camera_orbit(yaw + swing, pitch, distance)
+			var sight := PhysicsRayQueryParameters3D.create(side_view, knees, 0xFFFFFFFF, [player.get_rid()])
+			if camera_focus.distance_to(side_view) > tight + 0.3 and get_world_3d().direct_space_state.intersect_ray(sight).is_empty():
 				yaw = lerp_angle(yaw, yaw + swing, 1 - exp(-1.2 * delta))
 				break
 	if room < tight:

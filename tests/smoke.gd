@@ -111,6 +111,9 @@ func run() -> void:
 	Input.action_release("left")
 	Input.action_press("back")
 	await ticks(180)
+	var held_yaw: float = world.yaw
+	await ticks(90)
+	check(absf(angle_difference(held_yaw, world.yaw)) < 0.01, "Camera never swings along a wall while a movement key is held")
 	Input.action_release("back")
 	await ticks(60)
 	var point := PhysicsPointQueryParameters3D.new()
