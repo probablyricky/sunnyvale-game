@@ -1,6 +1,6 @@
 extends Node3D
 
-const PALETTE := [Color("d7c6a2"), Color("c98e70"), Color("a9b8a3"), Color("e1d4b6"), Color("b4b8b2"), Color("c5ab91")]
+const PALETTE := [Color("e0c6a1"), Color("c8795e"), Color("86a6a1"), Color("e5d7b7"), Color("8797b0"), Color("b4a2ba")]
 var surface: SurfaceTool
 var solid: SurfaceTool
 var solid_faces := PackedVector3Array()
@@ -34,11 +34,7 @@ func finish_mesh(tool: SurfaceTool, label: String) -> void:
 	var instance := MeshInstance3D.new()
 	instance.name = label
 	instance.mesh = tool.commit()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = 1.0
-	instance.material_override = mat
+	instance.material_override = SliceShapes.material(Color.WHITE, label == "Buildings", true)
 	add_child(instance)
 
 func triangle(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color, collision := false) -> void:

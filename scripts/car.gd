@@ -15,17 +15,20 @@ func _ready() -> void:
 	angular_damp = 1.8
 	continuous_cd = true
 	SliceShapes.collider(self, Vector3(1.78, 0.65, 3.8), Vector3(0, 0.05, 0))
-	var paint := Color("367c7a")
-	SliceShapes.box(self, Vector3(1.85, 0.48, 4.1), Vector3.ZERO, paint)
-	SliceShapes.box(self, Vector3(1.58, 0.62, 1.95), Vector3(0, 0.51, -0.22), Color("c7d7ce"))
-	SliceShapes.box(self, Vector3(1.61, 0.38, 1.65), Vector3(0, 0.49, -0.22), Color("354f59"))
-	SliceShapes.box(self, Vector3(1.62, 0.10, 1.95), Vector3(0, 0.87, -0.22), paint)
-	SliceShapes.box(self, Vector3(1.90, 0.15, 0.16), Vector3(0, -0.1, 2.08), Color("c4c8ba"))
-	SliceShapes.box(self, Vector3(1.90, 0.15, 0.16), Vector3(0, -0.1, -2.08), Color("c4c8ba"))
+	var paint := Color("307b88")
+	SliceShapes.loft(self, [Vector4(0.78, -0.14, 0.20, -2.04), Vector4(0.90, -0.21, 0.29, -1.65), Vector4(0.92, -0.21, 0.29, 0.95), Vector4(0.85, -0.16, 0.20, 1.80), Vector4(0.77, -0.12, 0.14, 2.02)], paint)
+	SliceShapes.loft(self, [Vector4(0.76, 0.27, 0.38, -1.55), Vector4(0.70, 0.28, 0.94, -0.95), Vector4(0.70, 0.28, 0.94, 0.35), Vector4(0.79, 0.27, 0.36, 1.05)], Color("233d54"))
+	SliceShapes.loft(self, [Vector4(0.70, 0.87, 0.96, -0.97), Vector4(0.70, 0.87, 0.96, 0.36)], paint)
+	SliceShapes.loft(self, [Vector4(0.84, -0.14, -0.04, -2.06), Vector4(0.88, -0.14, -0.04, -1.90)], Color("273849"))
+	SliceShapes.loft(self, [Vector4(0.88, -0.14, -0.04, 1.90), Vector4(0.80, -0.14, -0.04, 2.06)], Color("273849"))
 	for side in [-1, 1]:
-		SliceShapes.box(self, Vector3(0.46, 0.18, 0.04), Vector3(side * 0.60, 0.10, 2.07), Color("ffe3a0"))
-		SliceShapes.box(self, Vector3(0.42, 0.16, 0.04), Vector3(side * 0.60, 0.10, -2.07), Color("b75c4d"))
-		SliceShapes.box(self, Vector3(0.15, 0.14, 0.3), Vector3(side * 1.0, 0.48, 0.55), paint)
+		SliceShapes.box(self, Vector3(0.47, 0.095, 0.04), Vector3(side * 0.51, 0.08, 2.025), Color("f6e0a3"))
+		SliceShapes.box(self, Vector3(0.52, 0.09, 0.04), Vector3(side * 0.51, 0.10, -2.045), Color("d66348"))
+		SliceShapes.ellipsoid(self, Vector3(0.18, 0.12, 0.30), Vector3(side * 0.97, 0.48, 0.60), paint)
+		SliceShapes.bone(self, Vector3(side * 0.76, 0.31, -1.48), Vector3(side * 0.67, 0.90, -0.94), 0.045, paint)
+		SliceShapes.bone(self, Vector3(side * 0.78, 0.31, 1.02), Vector3(side * 0.67, 0.90, 0.35), 0.043, paint)
+		SliceShapes.bone(self, Vector3(side * 0.78, 0.31, -0.18), Vector3(side * 0.70, 0.88, -0.18), 0.04, Color("273849"))
+		SliceShapes.bone(self, Vector3(side * 0.926, 0.03, -1.02), Vector3(side * 0.926, 0.03, 0.95), 0.014, Color("1d4253"))
 		for axle in [-1, 1]:
 			var wheel := VehicleWheel3D.new()
 			wheel.name = ("Front" if axle == 1 else "Rear") + ("Right" if side == 1 else "Left")
@@ -55,6 +58,18 @@ func _ready() -> void:
 			tire.rotation.z = PI / 2
 			tire.material_override = SliceShapes.material(Color("293437"))
 			wheel.add_child(tire)
+			var rim := MeshInstance3D.new()
+			var rim_mesh := CylinderMesh.new()
+			rim_mesh.top_radius = 0.235
+			rim_mesh.bottom_radius = 0.235
+			rim_mesh.height = 0.02
+			rim_mesh.radial_segments = 12
+			rim.mesh = rim_mesh
+			rim.rotation.z = PI / 2
+			rim.position.x = side * 0.135
+			rim.material_override = SliceShapes.material(Color("b5bec2"))
+			wheel.add_child(rim)
+			SliceShapes.ellipsoid(wheel, Vector3(0.03, 0.14, 0.14), Vector3(side * 0.15, 0, 0), Color("344a60"))
 	spawn_transform = global_transform
 
 func speed_kph() -> float:

@@ -4,6 +4,9 @@ var enabled := true
 var input_enabled := true
 var camera: Camera3D
 var visual: Node3D
+var legs: Array[Node3D] = []
+var arms: Array[Node3D] = []
+var stride := 0.0
 
 func _ready() -> void:
 	name = "Player"
@@ -17,13 +20,47 @@ func _ready() -> void:
 	add_child(collision)
 	visual = Node3D.new()
 	add_child(visual)
-	SliceShapes.box(visual, Vector3(0.55, 0.65, 0.32), Vector3(0, 1.12, 0), Color("e4ad58"))
-	SliceShapes.box(visual, Vector3(0.36, 0.37, 0.35), Vector3(0, 1.66, 0), Color("c69b7a"))
-	SliceShapes.box(visual, Vector3(0.39, 0.12, 0.37), Vector3(0, 1.88, 0), Color("36494d"))
+	var jacket := Color("b95135")
+	var trousers := Color("2c405a")
+	var skin := Color("bd8d6e")
+	var torso := MeshInstance3D.new()
+	var torso_mesh := CylinderMesh.new()
+	torso_mesh.top_radius = 0.25
+	torso_mesh.bottom_radius = 0.18
+	torso_mesh.height = 0.60
+	torso_mesh.radial_segments = 12
+	torso.mesh = torso_mesh
+	torso.scale.z = 0.70
+	torso.position.y = 1.16
+	torso.material_override = SliceShapes.material(jacket)
+	visual.add_child(torso)
+	SliceShapes.ellipsoid(visual, Vector3(0.41, 0.30, 0.28), Vector3(0, 0.83, 0), trousers)
+	SliceShapes.bone(visual, Vector3(0, 1.40, 0), Vector3(0, 1.55, 0), 0.075, skin)
+	SliceShapes.ellipsoid(visual, Vector3(0.32, 0.42, 0.32), Vector3(0, 1.65, 0), skin)
+	SliceShapes.ellipsoid(visual, Vector3(0.35, 0.21, 0.34), Vector3(0, 1.80, 0.01), Color("242e3c"))
+	SliceShapes.ellipsoid(visual, Vector3(0.33, 0.28, 0.18), Vector3(0, 1.72, 0.11), Color("242e3c"))
+	SliceShapes.bone(visual, Vector3(0, 0.92, -0.14), Vector3(0, 1.43, -0.17), 0.014, Color("efdcb0"))
+	SliceShapes.ellipsoid(visual, Vector3(0.33, 0.29, 0.17), Vector3(-0.08, 1.00, 0.19), Color("3d5362"))
+	SliceShapes.bone(visual, Vector3(-0.19, 1.43, 0.14), Vector3(0.17, 0.88, 0.14), 0.022, Color("27333c"))
 	for side in [-1, 1]:
-		SliceShapes.box(visual, Vector3(0.20, 0.68, 0.26), Vector3(side * 0.15, 0.45, 0), Color("374f5a"))
-		SliceShapes.box(visual, Vector3(0.16, 0.6, 0.22), Vector3(side * 0.36, 1.10, 0), Color("c69b7a"))
-		SliceShapes.box(visual, Vector3(0.23, 0.16, 0.38), Vector3(side * 0.15, 0.11, -0.04), Color("344348"))
+		SliceShapes.ellipsoid(visual, Vector3(0.07, 0.12, 0.08), Vector3(side * 0.16, 1.65, 0), skin)
+		var leg := Node3D.new()
+		leg.position = Vector3(side * 0.11, 0.82, 0)
+		visual.add_child(leg)
+		SliceShapes.bone(leg, Vector3.ZERO, Vector3(0, -0.32, 0.01), 0.10, trousers)
+		SliceShapes.bone(leg, Vector3(0, -0.30, 0.01), Vector3(0, -0.66, 0), 0.085, trousers)
+		SliceShapes.ellipsoid(leg, Vector3(0.18, 0.14, 0.32), Vector3(0, -0.70, -0.06), Color("263341"))
+		legs.append(leg)
+		var arm := Node3D.new()
+		arm.position = Vector3(side * 0.25, 1.39, 0)
+		visual.add_child(arm)
+		var elbow := Vector3(side * 0.04, -0.25, 0)
+		var wrist := Vector3(side * 0.04, -0.46, -0.03)
+		SliceShapes.ellipsoid(arm, Vector3(0.17, 0.19, 0.18), Vector3.ZERO, jacket)
+		SliceShapes.bone(arm, Vector3.ZERO, elbow, 0.08, jacket)
+		SliceShapes.bone(arm, elbow, wrist, 0.065, jacket)
+		SliceShapes.ellipsoid(arm, Vector3(0.105, 0.15, 0.11), wrist + Vector3.DOWN * 0.05, skin)
+		arms.append(arm)
 
 func _physics_process(delta: float) -> void:
 	if not enabled:
@@ -43,6 +80,12 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = -0.1
 	move_and_slide()
+	var pace := Vector2(velocity.x, velocity.z).length()
+	stride += pace * delta * 2.5
+	for i in range(2):
+		var swing := sin(stride + i * PI) * 0.5 * minf(pace / 4, 1.0)
+		legs[i].rotation.x = lerpf(legs[i].rotation.x, swing, 1 - exp(-15 * delta))
+		arms[i].rotation.x = lerpf(arms[i].rotation.x, -swing * 0.75, 1 - exp(-15 * delta))
 	if direction.length_squared() > 0.01:
 		visual.rotation.y = lerp_angle(visual.rotation.y, atan2(-direction.x, -direction.z), 12 * delta)
 
