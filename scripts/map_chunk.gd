@@ -194,23 +194,21 @@ func add_street_lamps(data: Dictionary) -> void:
 
 func add_street_names(data: Dictionary) -> void:
 	for street: Dictionary in data.get("labels", []):
-		var label := Label3D.new()
-		label.name = "Street name"
-		label.text = String(street.text).to_upper()
-		label.font_size = 48
-		label.outline_size = 10
-		label.pixel_size = 0.018
-		label.modulate = Color(0.96, 0.95, 0.88, 0.9)
-		label.outline_modulate = Color(0.12, 0.14, 0.16, 0.8)
-		label.shaded = false
-		label.double_sided = true
-		var angle := float(street.angle)
-		# Keep the lettering reading left-to-right whichever way the road runs.
-		if angle > PI / 2 or angle < -PI / 2:
-			angle += PI
-		label.basis = Basis(Vector3.UP, -angle) * Basis(Vector3.RIGHT, -PI / 2)
-		label.position = point(street.at, 0.07)
-		add_child(label)
+		# One copy per side of the centre line, so the name reads from either direction.
+		for flip: float in [0.0, PI]:
+			var label := Label3D.new()
+			label.name = "Street name"
+			label.text = String(street.text).to_upper()
+			label.font_size = 48
+			label.outline_size = 10
+			label.pixel_size = 0.016
+			label.modulate = Color(0.96, 0.95, 0.88, 0.9)
+			label.outline_modulate = Color(0.12, 0.14, 0.16, 0.8)
+			label.shaded = false
+			label.basis = Basis(Vector3.UP, -(float(street.angle) + flip)) * Basis(Vector3.RIGHT, -PI / 2)
+			var toward_reader := label.basis * Vector3.DOWN
+			label.position = point(street.at, 0.07) + toward_reader * float(street.get("width", 8.0)) * 0.27
+			add_child(label)
 
 func add_trees(data: Dictionary) -> void:
 	var trunk_mesh := CylinderMesh.new()
