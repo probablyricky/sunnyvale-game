@@ -46,6 +46,7 @@ var roads := AStar3D.new()
 var road_nodes := {}
 var route := PackedVector3Array()
 var route_index := 0
+var target_ends: Array = []
 var last_reroute_ms := 0
 const PAINTS := [Color("307b88"), Color("f2c230"), Color("e0482f"), Color("7a4fd0"), Color("f4f1e6"), Color("2f9e4f")]
 const UPGRADES := [
@@ -73,6 +74,7 @@ func _ready() -> void:
 		for label: Dictionary in data.get("labels", []):
 			streets.append({"text": String(label.text), "at": Vector3(float(label.at[0]), 0, float(label.at[1]))})
 	keep_main_network()
+	snap_streets()
 	marker = MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = 3.0
@@ -167,19 +169,50 @@ func keep_main_network() -> void:
 		if not keep.has(id):
 			roads.set_point_disabled(id)
 
+## Put each fare stop on its own routable street, remembering the segment it sits on.
+func snap_streets() -> void:
+	if roads.get_point_count() == 0:
+		return
+	var kept: Array = []
+	for street: Dictionary in streets:
+		var on := roads.get_closest_position_in_segment(street.at)
+		if on.distance_to(street.at) > 12:
+			continue
+		var near := roads.get_closest_point(on)
+		var ends: Array = [near]
+		for next in roads.get_point_connections(near):
+			if not roads.is_point_disabled(next) and Geometry3D.get_closest_point_to_segment(on, roads.get_point_position(near), roads.get_point_position(next)).distance_to(on) < 0.05:
+				ends = [near, next]
+				break
+		street.at = on
+		street.ends = ends
+		kept.append(street)
+	if not kept.is_empty():
+		streets = kept
+
+func path_length(path: PackedVector3Array, from := 0) -> float:
+	var total := 0.0
+	for i in range(from, path.size() - 1):
+		total += path[i].distance_to(path[i + 1])
+	return total
+
 func plan_route(from: Vector3) -> void:
 	route = PackedVector3Array()
 	if roads.get_point_count() > 0:
-		route = roads.get_point_path(roads.get_closest_point(from), roads.get_closest_point(target))
+		var start := roads.get_closest_point(from)
+		var ends: Array = target_ends if not target_ends.is_empty() else [roads.get_closest_point(target)]
+		var best := INF
+		for end in ends:
+			var path := roads.get_point_path(start, end)
+			if not path.is_empty() and path_length(path) + path[-1].distance_to(target) < best:
+				best = path_length(path) + path[-1].distance_to(target)
+				route = path
 	route.append(target)
 	route_index = 0
 	last_reroute_ms = Time.get_ticks_msec()
 
 func route_length() -> float:
-	var total := 0.0
-	for i in range(route_index, route.size() - 1):
-		total += route[i].distance_to(route[i + 1])
-	return total
+	return path_length(route, route_index)
 
 ## Point ~28 m ahead along the street route, so directions follow real roads.
 func route_aim(at: Vector3) -> Vector3:
@@ -208,6 +241,7 @@ func route_aim(at: Vector3) -> Vector3:
 func set_target(street: Dictionary) -> void:
 	target = street.at
 	target_name = street.text
+	target_ends = street.get("ends", [])
 	plan_route(world.car.global_position)
 	marker.position = target + Vector3.UP * 20
 	marker.visible = true
