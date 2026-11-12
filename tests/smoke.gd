@@ -30,6 +30,7 @@ func run() -> void:
 			if child is Label3D:
 				street_names += 1
 	check(street_names > 0, "Real street names are labelled on nearby roads (%d)" % street_names)
+	check(world.taxi.streets.size() > 100, "Taxi fares can target real named streets (%d)" % world.taxi.streets.size())
 	check(world.player.is_on_floor(), "Character grounded on map")
 	var tile_key: String = world.streamer.loaded.keys()[0]
 	var file := FileAccess.open("res://assets/map/chunks/%s.json" % tile_key, FileAccess.READ)
@@ -129,6 +130,7 @@ func run() -> void:
 	world.reset_game()
 	await ticks(40)
 	await camera_checks(world)
+	await taxi_checks(world)
 	print("SMOKE RESULT: %d failures" % failures)
 	world.queue_free()
 	await process_frame
@@ -182,3 +184,39 @@ func camera_checks(world: Node3D) -> void:
 		world.update_camera(1.0 / 60)
 	check(world.camera.global_position.distance_to(world.camera_focus) > 2.0, "Camera stays out of the character when shoulder-to-wall (%.2f m)" % world.camera.global_position.distance_to(world.camera_focus))
 	side_wall.queue_free()
+
+func taxi_checks(world: Node3D) -> void:
+	var taxi: Node3D = world.taxi
+	var saved_state = world.state
+	world.state = world.PlayerState.Driving
+	var car: VehicleBody3D = world.car
+	await ticks(150)
+	check(taxi.fare == taxi.Fare.Pickup and taxi.callout != "", "Taxi offers a fare with a big callout once driving")
+	var start: int = taxi.roads.get_closest_point(taxi.target)
+	var stranded: Array = taxi.streets.filter(func(s): return s.ends.is_empty() or taxi.roads.get_id_path(start, s.ends[0]).is_empty())
+	check(stranded.is_empty(), "Every taxi stop is on the connected street network (%d stops, %d stranded)" % [taxi.streets.size(), stranded.size()])
+	var straight: float = Vector2(car.global_position.x - taxi.target.x, car.global_position.z - taxi.target.z).length()
+	check(taxi.route.size() > 2 and taxi.route_length() > straight * 0.95, "Taxi route follows the street graph (%d points, %.0f m vs %.0f m direct)" % [taxi.route.size(), taxi.route_length(), straight])
+	var leg: Vector3 = (taxi.route[2] - taxi.route[1]).normalized()
+	var stray: Vector3 = (taxi.route[1] + taxi.route[2]) / 2 + leg.cross(Vector3.UP) * 25
+	var aim: Vector3 = taxi.route_aim(stray)
+	var back := Geometry3D.get_closest_point_to_segment(stray, taxi.route[1], taxi.route[2])
+	check(aim.distance_to(back) < 6, "Off-road directions point back to the street first (%.1f m from nearest road point)" % aim.distance_to(back))
+	car.global_position = taxi.target + Vector3.UP * 0.6
+	car.linear_velocity = Vector3.ZERO
+	taxi.last_speed = 0
+	await ticks(20)
+	check(taxi.fare == taxi.Fare.Riding and taxi.time_left > 20, "Stopping at the pickup boards the passenger")
+	car.global_position = taxi.target + Vector3.UP * 0.6
+	car.linear_velocity = Vector3.ZERO
+	taxi.last_speed = 0
+	await ticks(20)
+	check(taxi.fare == taxi.Fare.Idle and taxi.cash > 0 and taxi.rides == 1, "Dropping off pays fare and tip ($%d)" % taxi.cash)
+	taxi.cash = 1000
+	var base_force := 0.0
+	check(taxi.buy(0) and world.car.power_level == 1 and taxi.cash == 940, "Garage sells an engine upgrade")
+	check(taxi.buy(2) and world.car.wheels[0].suspension_stiffness > 28, "Garage stiffens suspension")
+	check(taxi.buy(3) and not world.car.paint_parts.is_empty(), "Garage repaints the car (%d panels)" % world.car.paint_parts.size())
+	taxi.cash = 0
+	check(not taxi.buy(1), "Garage refuses upgrades you can't afford")
+	world.state = saved_state

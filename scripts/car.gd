@@ -23,6 +23,10 @@ var shift_wait := 0.0
 var handbrake := false
 var wheel_mounts: Array[Vector3] = []
 var brake_lamps: Array[ShaderMaterial] = []
+var power_level := 0
+var grip_level := 0
+var suspension_level := 0
+var paint_parts: Array[ShaderMaterial] = []
 
 func _ready() -> void:
 	name = "Vehicle"
@@ -93,6 +97,26 @@ func _ready() -> void:
 			SliceShapes.ellipsoid(wheel, Vector3(0.03, 0.14, 0.14), Vector3(side * 0.15, 0, 0), Color("344a60"))
 	spawn_transform = global_transform
 
+	collect_paint(self, Color("307b88"))
+func collect_paint(node: Node, paint: Color) -> void:
+	for child in node.get_children():
+		if child is MeshInstance3D and child.material_override is ShaderMaterial:
+			var tint = child.material_override.get_shader_parameter("tint")
+			if tint is Color and tint.is_equal_approx(paint):
+				paint_parts.append(child.material_override)
+		collect_paint(child, paint)
+
+func repaint(color: Color) -> void:
+	for part in paint_parts:
+		part.set_shader_parameter("tint", color)
+
+func set_suspension(level: int) -> void:
+	suspension_level = level
+	for wheel in wheels:
+		wheel.suspension_stiffness = 28 + 6 * level
+		wheel.damping_compression = 1.9 + 0.3 * level
+		wheel.damping_relaxation = 2.6 + 0.3 * level
+
 func speed_kph() -> float:
 	return Vector2(linear_velocity.x, linear_velocity.z).length() * 3.6
 
@@ -127,9 +151,9 @@ func _physics_process(delta: float) -> void:
 	if not active:
 		target_brake = 0.8
 	brake_pressure = move_toward(brake_pressure, target_brake, delta * 6)
-	var speed_limit := REVERSE_SPEED if gear == Gear.Reverse else TOP_SPEED
+	var speed_limit := REVERSE_SPEED if gear == Gear.Reverse else TOP_SPEED * (1 + 0.08 * power_level)
 	var torque := clampf(1 - pow(absf(forward_speed) / speed_limit, 2), 0, 1)
-	engine_force = throttle * (REVERSE_FORCE if gear == Gear.Reverse else DRIVE_FORCE) * torque
+	engine_force = throttle * (REVERSE_FORCE if gear == Gear.Reverse else DRIVE_FORCE * (1 + 0.18 * power_level)) * torque
 	if opposing or not active:
 		engine_force = 0
 	handbrake = active and Input.is_action_pressed("handbrake")
@@ -138,7 +162,7 @@ func _physics_process(delta: float) -> void:
 	for wheel in wheels:
 		var rear := rear_wheels.has(wheel)
 		wheel.brake = maxf(brake_pressure * SERVICE_BRAKE, 55.0 if rear and handbrake else 0.0)
-		var grip := REAR_GRIP if rear else FRONT_GRIP
+		var grip := (REAR_GRIP if rear else FRONT_GRIP) * (1 + 0.08 * grip_level)
 		wheel.wheel_friction_slip = move_toward(wheel.wheel_friction_slip, 1.05 if rear and handbrake else grip, delta * 7)
 		if wheel.is_in_contact():
 			grounded += 1

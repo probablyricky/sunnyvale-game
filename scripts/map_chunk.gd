@@ -30,6 +30,7 @@ func build(data: Dictionary) -> void:
 	solid_faces.clear()
 	add_trees(data)
 	add_street_names(data)
+	add_street_lamps(data)
 
 func finish_mesh(tool: SurfaceTool, label: String) -> void:
 	var instance := MeshInstance3D.new()
@@ -136,25 +137,78 @@ func building_mesh(building: Dictionary) -> void:
 		var band := outward * 0.6
 		quad(solid, a + up - Vector3.UP * 0.45 + band, a + up + band, b + up + band, b + up - Vector3.UP * 0.45 + band, color.darkened(0.2))
 
+func add_street_lamps(data: Dictionary) -> void:
+	var poles: Array[Transform3D] = []
+	var globes: Array[Transform3D] = []
+	for road: Dictionary in data.roads:
+		if not road.mark:
+			continue
+		var a := point(road.a, 0)
+		var b := point(road.b, 0)
+		var length := a.distance_to(b)
+		var direction := (b - a).normalized()
+		var side := Vector3(-direction.z, 0, direction.x)
+		var cursor := 38.0 - fposmod(float(road.phase), 38.0)
+		while cursor < length - 4:
+			var sign_value := 1.0 if int((float(road.phase) + cursor) / 38.0) % 2 == 0 else -1.0
+			var spot := a + direction * cursor + side * sign_value * (float(road.width) / 2 + 1.1)
+			cursor += 38.0
+			var blocked := false
+			for other: Dictionary in data.roads:
+				if other == road:
+					continue
+				if Geometry3D.get_closest_point_to_segment(spot, point(other.a, 0), point(other.b, 0)).distance_to(spot) < float(other.width) / 2 + 0.8:
+					blocked = true
+					break
+			if blocked:
+				continue
+			poles.append(Transform3D(Basis(), spot + Vector3.UP * 2.6))
+			globes.append(Transform3D(Basis(), spot + Vector3.UP * 5.25 - side * sign_value * 0.45))
+	if poles.is_empty():
+		return
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = 0.06
+	pole_mesh.bottom_radius = 0.09
+	pole_mesh.height = 5.2
+	pole_mesh.radial_segments = 6
+	var globe_mesh := SphereMesh.new()
+	globe_mesh.radius = 0.24
+	globe_mesh.height = 0.36
+	globe_mesh.radial_segments = 8
+	globe_mesh.rings = 4
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color("fbe7a6")
+	for layer in [[pole_mesh, poles, SliceShapes.material(Color("39474b"))], [globe_mesh, globes, glow]]:
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.mesh = layer[0]
+		multi.instance_count = layer[1].size()
+		for i in range(layer[1].size()):
+			multi.set_instance_transform(i, layer[1][i])
+		var instance := MultiMeshInstance3D.new()
+		instance.name = "Street lamps"
+		instance.multimesh = multi
+		instance.material_override = layer[2]
+		add_child(instance)
+
 func add_street_names(data: Dictionary) -> void:
 	for street: Dictionary in data.get("labels", []):
-		var label := Label3D.new()
-		label.name = "Street name"
-		label.text = String(street.text).to_upper()
-		label.font_size = 48
-		label.outline_size = 10
-		label.pixel_size = 0.018
-		label.modulate = Color(0.96, 0.95, 0.88, 0.9)
-		label.outline_modulate = Color(0.12, 0.14, 0.16, 0.8)
-		label.shaded = false
-		label.double_sided = true
-		var angle := float(street.angle)
-		# Keep the lettering reading left-to-right whichever way the road runs.
-		if angle > PI / 2 or angle < -PI / 2:
-			angle += PI
-		label.basis = Basis(Vector3.UP, -angle) * Basis(Vector3.RIGHT, -PI / 2)
-		label.position = point(street.at, 0.07)
-		add_child(label)
+		# One copy per side of the centre line, so the name reads from either direction.
+		for flip: float in [0.0, PI]:
+			var label := Label3D.new()
+			label.name = "Street name"
+			label.text = String(street.text).to_upper()
+			label.font_size = 48
+			label.outline_size = 10
+			label.pixel_size = 0.016
+			label.modulate = Color(0.96, 0.95, 0.88, 0.9)
+			label.outline_modulate = Color(0.12, 0.14, 0.16, 0.8)
+			label.shaded = false
+			label.basis = Basis(Vector3.UP, -(float(street.angle) + flip)) * Basis(Vector3.RIGHT, -PI / 2)
+			var toward_reader := label.basis * Vector3.DOWN
+			label.position = point(street.at, 0.07) + toward_reader * float(street.get("width", 8.0)) * 0.27
+			add_child(label)
 
 func add_trees(data: Dictionary) -> void:
 	var trunk_mesh := CylinderMesh.new()

@@ -5,12 +5,14 @@ const Player = preload("res://scripts/player.gd")
 const Car = preload("res://scripts/car.gd")
 const Streamer = preload("res://scripts/chunk_streamer.gd")
 const HUD = preload("res://scripts/hud.gd")
+const Taxi = preload("res://scripts/taxi.gd")
 var state := PlayerState.OnFoot
 var player: CharacterBody3D
 var car: VehicleBody3D
 var camera: Camera3D
 var streamer: Node3D
 var hud: Control
+var taxi: Node3D
 var manifest: Dictionary
 var yaw := 0.0
 var pitch := 0.32
@@ -57,6 +59,9 @@ func _ready() -> void:
 	streamer = Streamer.new()
 	add_child(streamer)
 	streamer.configure(manifest, player)
+	taxi = Taxi.new()
+	taxi.world = self
+	add_child(taxi)
 	hud = HUD.new()
 	hud.world = self
 	var canvas := CanvasLayer.new()
@@ -72,7 +77,7 @@ func set_mouse_capture(captured: bool) -> void:
 	car.input_enabled = captured
 
 func setup_input() -> void:
-	var keys := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "interact": KEY_E, "handbrake": KEY_SPACE, "sprint": KEY_SHIFT, "reset": KEY_R, "release_mouse": KEY_ESCAPE}
+	var keys := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "interact": KEY_E, "handbrake": KEY_SPACE, "sprint": KEY_SHIFT, "reset": KEY_R, "release_mouse": KEY_ESCAPE, "upgrade_1": KEY_1, "upgrade_2": KEY_2, "upgrade_3": KEY_3, "upgrade_4": KEY_4}
 	for action: String in keys:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
