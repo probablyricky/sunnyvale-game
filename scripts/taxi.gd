@@ -41,6 +41,7 @@ var garage := Vector3.ZERO
 var garage_name := ""
 var in_garage := false
 var paint_index := 0
+var drift_time := 0.0
 const PAINTS := [Color("307b88"), Color("f2c230"), Color("e0482f"), Color("7a4fd0"), Color("f4f1e6"), Color("2f9e4f")]
 const UPGRADES := [
 	{"name": "TURBO ENGINE", "max": 3, "price": 60},
@@ -178,6 +179,17 @@ func _physics_process(delta: float) -> void:
 			if crash:
 				mood = maxf(0, mood - 0.2)
 				shout("WATCH IT, HOTSHOT!", "bad")
+			var slide := absf(car.linear_velocity.dot(car.global_basis.x))
+			if slide > 3.5 and speed > 8:
+				drift_time += delta
+			elif drift_time > 0.6:
+				var bonus := int(drift_time * 4)
+				cash += bonus
+				mood = minf(1.2, mood + 0.05)
+				shout("CRAZY DRIFT! +$%d" % bonus, "go")
+				drift_time = 0
+			else:
+				drift_time = 0
 			if line_time <= 0 and rng.randf() < delta * 0.15:
 				say("%s: %s" % [passenger.name, passenger.fast if speed > 14 else passenger.slow])
 			if time_left <= 0:
