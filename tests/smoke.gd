@@ -30,6 +30,7 @@ func run() -> void:
 			if child is Label3D:
 				street_names += 1
 	check(street_names > 0, "Real street names are labelled on nearby roads (%d)" % street_names)
+	check(world.taxi.streets.size() > 100, "Taxi fares can target real named streets (%d)" % world.taxi.streets.size())
 	check(world.player.is_on_floor(), "Character grounded on map")
 	var tile_key: String = world.streamer.loaded.keys()[0]
 	var file := FileAccess.open("res://assets/map/chunks/%s.json" % tile_key, FileAccess.READ)
@@ -129,6 +130,7 @@ func run() -> void:
 	world.reset_game()
 	await ticks(40)
 	await camera_checks(world)
+	await taxi_checks(world)
 	print("SMOKE RESULT: %d failures" % failures)
 	world.queue_free()
 	await process_frame
@@ -182,3 +184,22 @@ func camera_checks(world: Node3D) -> void:
 		world.update_camera(1.0 / 60)
 	check(world.camera.global_position.distance_to(world.camera_focus) > 2.0, "Camera stays out of the character when shoulder-to-wall (%.2f m)" % world.camera.global_position.distance_to(world.camera_focus))
 	side_wall.queue_free()
+
+func taxi_checks(world: Node3D) -> void:
+	var taxi: Node3D = world.taxi
+	var saved_state = world.state
+	world.state = world.PlayerState.Driving
+	var car: VehicleBody3D = world.car
+	await ticks(150)
+	check(taxi.fare == taxi.Fare.Pickup and taxi.callout != "", "Taxi offers a fare with a big callout once driving")
+	car.global_position = taxi.target + Vector3.UP * 0.6
+	car.linear_velocity = Vector3.ZERO
+	taxi.last_speed = 0
+	await ticks(20)
+	check(taxi.fare == taxi.Fare.Riding and taxi.time_left > 20, "Stopping at the pickup boards the passenger")
+	car.global_position = taxi.target + Vector3.UP * 0.6
+	car.linear_velocity = Vector3.ZERO
+	taxi.last_speed = 0
+	await ticks(20)
+	check(taxi.fare == taxi.Fare.Idle and taxi.cash > 0 and taxi.rides == 1, "Dropping off pays fare and tip ($%d)" % taxi.cash)
+	world.state = saved_state

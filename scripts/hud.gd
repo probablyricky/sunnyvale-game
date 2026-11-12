@@ -77,10 +77,42 @@ func _draw() -> void:
 	draw_rect(Rect2(0, view.y - 48, view.x, 48), PANEL)
 	centered(Vector2(view.x / 2, view.y - 30), "WASD  MOVE / DRIVE     MOUSE  LOOK     E  INTERACT     R  RECOVER     ESC  CURSOR", 12, MUTED)
 	text(Vector2(28, view.y - 12), "Map © OpenStreetMap contributors  ·  ODbL 1.0  ·  openstreetmap.org/copyright", 10, MUTED)
+	draw_taxi(view)
 	if not world.input_captured:
 		draw_rect(Rect2(Vector2.ZERO, view), Color(0.04, 0.10, 0.12, 0.65))
 		centered(view / 2 - Vector2(0, 15), "TAKE YOUR TIME", 36)
 		centered(view / 2 + Vector2(0, 25), "Click or press Esc to capture the mouse and continue", 18, ACCENT)
+
+func draw_taxi(view: Vector2) -> void:
+	var taxi = world.taxi
+	if taxi == null:
+		return
+	var status_x := view.x - 250
+	draw_rect(Rect2(status_x, 103, 222, 67), PANEL)
+	text(Vector2(status_x + 18, 128), "$%d   ·   %d RIDES" % [taxi.cash, taxi.rides], 18, ACCENT)
+	var status := "HOP IN THE CAB"
+	if taxi.fare == taxi.Fare.Pickup:
+		status = "PICKUP  ·  %s" % taxi.target_name.to_upper()
+	elif taxi.fare == taxi.Fare.Riding:
+		status = "%02d s  ·  %s" % [ceili(taxi.time_left), taxi.target_name.to_upper()]
+	text(Vector2(status_x + 18, 152), status.left(30), 12, MUTED)
+	if taxi.line_time > 0:
+		var width := maxf(420, font.get_string_size(taxi.line, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 48)
+		draw_rect(Rect2((view.x - width) / 2, 150, width, 46), PANEL)
+		centered(Vector2(view.x / 2, 180), taxi.line, 20)
+	if taxi.callout_time > 0 and taxi.callout != "":
+		# Dreamcast-style slam-in: oversized for a beat, then settles.
+		var punch := clampf((taxi.callout_time - 1.9) / 0.3, 0, 1)
+		var size_value := int(72 + punch * 60)
+		var color := Color("ffe14a")
+		if taxi.callout_kind == "bad":
+			color = Color("ff5a4a")
+		elif taxi.callout_kind == "go":
+			color = Color("7dff6a")
+		var at := Vector2(view.x / 2, view.y * 0.36)
+		for offset in [Vector2(-5, 0), Vector2(5, 0), Vector2(0, -5), Vector2(0, 6), Vector2(6, 8)]:
+			centered(at + offset, taxi.callout, size_value, Color(0.05, 0.05, 0.12))
+		centered(at, taxi.callout, size_value, color)
 
 func draw_map(top_left: Vector2) -> void:
 	var extent := Vector2(220, 210)
