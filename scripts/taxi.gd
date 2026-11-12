@@ -72,6 +72,7 @@ func _ready() -> void:
 				roads.connect_points(a, b)
 		for label: Dictionary in data.get("labels", []):
 			streets.append({"text": String(label.text), "at": Vector3(float(label.at[0]), 0, float(label.at[1]))})
+	keep_main_network()
 	marker = MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = 3.0
@@ -140,6 +141,31 @@ func road_node(at: Vector3) -> int:
 		road_nodes[key] = road_nodes.size()
 		roads.add_point(road_nodes[key], at)
 	return road_nodes[key]
+
+## Disable road islands (e.g. a cul-de-sac with no through street in the extract) so every fare is reachable.
+func keep_main_network() -> void:
+	var seen := {}
+	var main: Array = []
+	for id in roads.get_point_ids():
+		if seen.has(id):
+			continue
+		var group: Array = [id]
+		seen[id] = true
+		var i := 0
+		while i < group.size():
+			for next in roads.get_point_connections(group[i]):
+				if not seen.has(next):
+					seen[next] = true
+					group.append(next)
+			i += 1
+		if group.size() > main.size():
+			main = group
+	var keep := {}
+	for id in main:
+		keep[id] = true
+	for id in roads.get_point_ids():
+		if not keep.has(id):
+			roads.set_point_disabled(id)
 
 func plan_route(from: Vector3) -> void:
 	route = PackedVector3Array()
@@ -225,9 +251,11 @@ func _physics_process(delta: float) -> void:
 		Fare.Pickup:
 			if arrived(car):
 				var drop := pick_street(target, 250, 900)
+				var pickup := target
 				set_target(drop)
-				time_left = 25.0 + route_length() / 8.0
-				fare_value = 8 + int(route_length() * 0.03)
+				var ride := maxf(route_length(), pickup.distance_to(target))
+				time_left = 25.0 + ride / 8.0
+				fare_value = 8 + int(ride * 0.03)
 				mood = 1.0
 				fare = Fare.Riding
 				shout("HOP IN!", "go")
