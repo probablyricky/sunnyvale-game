@@ -134,7 +134,7 @@ func add_street_names(data: Dictionary) -> void:
 		label.modulate = Color(0.96, 0.95, 0.88, 0.9)
 		label.outline_modulate = Color(0.12, 0.14, 0.16, 0.8)
 		label.shaded = false
-		label.double_sided = false
+		label.double_sided = true
 		var angle := float(street.angle)
 		# Keep the lettering reading left-to-right whichever way the road runs.
 		if angle > PI / 2 or angle < -PI / 2:
