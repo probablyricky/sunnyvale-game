@@ -116,12 +116,25 @@ func building_mesh(building: Dictionary) -> void:
 		var edge := b - a
 		var outward := Vector3(edge.z, 0, -edge.x).normalized() * 0.025
 		var count := mini(int(edge.length() / 4.0), 16)
+		# Human-scale cues: a 2.2 m door on longer facades, framed windows and a
+		# roofline band, so a 1.75 m person reads against the walls.
+		var door := count / 2 if edge.length() > 8.0 else -1
+		var along := edge.normalized()
+		var trim := color.lightened(0.28)
 		for window in range(count):
 			var center := a.lerp(b, (window + 0.5) / count) + outward
-			var half := edge.normalized() * 0.65
+			var frame_center := center - outward * 0.4
 			for level in range(mini(6, int(height / 3.2))):
+				if level == 0 and window == door:
+					quad(solid, frame_center - along * 0.68, frame_center + Vector3.UP * 2.32 - along * 0.68, frame_center + Vector3.UP * 2.32 + along * 0.68, frame_center + along * 0.68, trim)
+					quad(solid, center - along * 0.55, center + Vector3.UP * 2.2 - along * 0.55, center + Vector3.UP * 2.2 + along * 0.55, center + along * 0.55, Color("3b4446"))
+					continue
 				var base := center + Vector3.UP * (1.1 + level * 3.2)
-				quad(solid, base - half, base + Vector3.UP * 1.2 - half, base + Vector3.UP * 1.2 + half, base + half, Color("526a6b"))
+				var frame_base := frame_center + Vector3.UP * (1.0 + level * 3.2)
+				quad(solid, frame_base - along * 0.75, frame_base + Vector3.UP * 1.4 - along * 0.75, frame_base + Vector3.UP * 1.4 + along * 0.75, frame_base + along * 0.75, trim)
+				quad(solid, base - along * 0.65, base + Vector3.UP * 1.2 - along * 0.65, base + Vector3.UP * 1.2 + along * 0.65, base + along * 0.65, Color("526a6b"))
+		var band := outward * 0.6
+		quad(solid, a + up - Vector3.UP * 0.45 + band, a + up + band, b + up + band, b + up - Vector3.UP * 0.45 + band, color.darkened(0.2))
 
 func add_street_names(data: Dictionary) -> void:
 	for street: Dictionary in data.get("labels", []):
