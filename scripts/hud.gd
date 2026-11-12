@@ -104,6 +104,9 @@ func draw_taxi(view: Vector2) -> void:
 		# Dreamcast-style slam-in: oversized for a beat, then settles.
 		var punch := clampf((taxi.callout_time - 1.9) / 0.3, 0, 1)
 		var size_value := int(72 + punch * 60)
+		var natural := font.get_string_size(taxi.callout, HORIZONTAL_ALIGNMENT_LEFT, -1, size_value).x
+		if natural > view.x * 0.9:
+			size_value = int(size_value * view.x * 0.9 / natural)
 		var color := Color("ffe14a")
 		if taxi.callout_kind == "bad":
 			color = Color("ff5a4a")
