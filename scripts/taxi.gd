@@ -214,6 +214,8 @@ func arrived(car: VehicleBody3D) -> bool:
 	return driving() and flat.length() < 9.0 and car.linear_velocity.length() < 3.0
 
 func direct(car: VehicleBody3D) -> void:
+	if callout_kind in ["go", "bad"] and callout_time > 0:
+		return
 	var to := target - car.global_position
 	to.y = 0
 	if to.length() < 25:
