@@ -140,7 +140,7 @@ func add_street_names(data: Dictionary) -> void:
 		if angle > PI / 2 or angle < -PI / 2:
 			angle += PI
 		label.basis = Basis(Vector3.UP, -angle) * Basis(Vector3.RIGHT, -PI / 2)
-		label.position = Vector3(float(street.at[0]), 0.07, float(street.at[1]))
+		label.position = point(street.at, 0.07)
 		add_child(label)
 
 func add_trees(data: Dictionary) -> void:
