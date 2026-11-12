@@ -42,6 +42,11 @@ var garage_name := ""
 var in_garage := false
 var paint_index := 0
 var drift_time := 0.0
+var roads := AStar3D.new()
+var road_nodes := {}
+var route := PackedVector3Array()
+var route_index := 0
+var last_reroute_ms := 0
 const PAINTS := [Color("307b88"), Color("f2c230"), Color("e0482f"), Color("7a4fd0"), Color("f4f1e6"), Color("2f9e4f")]
 const UPGRADES := [
 	{"name": "TURBO ENGINE", "max": 3, "price": 60},
@@ -58,6 +63,13 @@ func _ready() -> void:
 		if file == null:
 			continue
 		var data: Dictionary = JSON.parse_string(file.get_as_text())
+		for road: Dictionary in data.roads:
+			if not road.mark:
+				continue
+			var a := road_node(Vector3(float(road.a[0]), 0, float(road.a[1])))
+			var b := road_node(Vector3(float(road.b[0]), 0, float(road.b[1])))
+			if a != b:
+				roads.connect_points(a, b)
 		for label: Dictionary in data.get("labels", []):
 			streets.append({"text": String(label.text), "at": Vector3(float(label.at[0]), 0, float(label.at[1]))})
 	marker = MeshInstance3D.new()
@@ -122,9 +134,55 @@ func pick_street(near: Vector3, min_dist: float, max_dist: float) -> Dictionary:
 		return {"at": near, "text": "the curb"}
 	return options[rng.randi() % options.size()]
 
+func road_node(at: Vector3) -> int:
+	var key := Vector2i(roundi(at.x * 2), roundi(at.z * 2))
+	if not road_nodes.has(key):
+		road_nodes[key] = road_nodes.size()
+		roads.add_point(road_nodes[key], at)
+	return road_nodes[key]
+
+func plan_route(from: Vector3) -> void:
+	route = PackedVector3Array()
+	if roads.get_point_count() > 0:
+		route = roads.get_point_path(roads.get_closest_point(from), roads.get_closest_point(target))
+	route.append(target)
+	route_index = 0
+	last_reroute_ms = Time.get_ticks_msec()
+
+func route_length() -> float:
+	var total := 0.0
+	for i in range(route_index, route.size() - 1):
+		total += route[i].distance_to(route[i + 1])
+	return total
+
+## Point ~28 m ahead along the street route, so directions follow real roads.
+func route_aim(at: Vector3) -> Vector3:
+	at.y = 0
+	# Track progress by the nearest route segment, not vertex, so long straights don't pull you back.
+	var off := 0.0 if route.size() < 2 else INF
+	var aim := at
+	for i in range(maxi(route_index - 1, 0), mini(route.size() - 1, route_index + 12)):
+		var on := Geometry3D.get_closest_point_to_segment(at, route[i], route[i + 1])
+		if on.distance_to(at) < off:
+			off = on.distance_to(at)
+			aim = on
+			route_index = i + 1
+	if off > 45 and Time.get_ticks_msec() - last_reroute_ms > 1500:
+		plan_route(at)
+		return route_aim(at)
+	var left := 28.0
+	for i in range(route_index, route.size()):
+		var step := aim.distance_to(route[i])
+		if step >= left:
+			return aim + (route[i] - aim).normalized() * left
+		left -= step
+		aim = route[i]
+	return target
+
 func set_target(street: Dictionary) -> void:
 	target = street.at
 	target_name = street.text
+	plan_route(world.car.global_position)
 	marker.position = target + Vector3.UP * 20
 	marker.visible = true
 
@@ -167,10 +225,10 @@ func _physics_process(delta: float) -> void:
 		Fare.Pickup:
 			if arrived(car):
 				var drop := pick_street(target, 250, 900)
-				time_left = 20.0 + target.distance_to(drop.at) / 9.0
-				fare_value = 8 + int(target.distance_to(drop.at) * 0.03)
-				mood = 1.0
 				set_target(drop)
+				time_left = 25.0 + route_length() / 8.0
+				fare_value = 8 + int(route_length() * 0.03)
+				mood = 1.0
 				fare = Fare.Riding
 				shout("HOP IN!", "go")
 				say("%s: %s" % [passenger.name, passenger.hello], 5.0)
@@ -224,6 +282,8 @@ func direct(car: VehicleBody3D) -> void:
 		if callout_kind != "near":
 			shout("RIGHT HERE! STOP!", "near")
 		return
+	to = route_aim(car.global_position) - car.global_position
+	to.y = 0
 	var forward := car.global_basis.z
 	forward.y = 0
 	var angle := forward.normalized().signed_angle_to(to.normalized(), Vector3.UP)

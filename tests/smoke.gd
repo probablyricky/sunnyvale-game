@@ -192,6 +192,8 @@ func taxi_checks(world: Node3D) -> void:
 	var car: VehicleBody3D = world.car
 	await ticks(150)
 	check(taxi.fare == taxi.Fare.Pickup and taxi.callout != "", "Taxi offers a fare with a big callout once driving")
+	var straight: float = Vector2(car.global_position.x - taxi.target.x, car.global_position.z - taxi.target.z).length()
+	check(taxi.route.size() > 2 and taxi.route_length() > straight * 0.95, "Taxi route follows the street graph (%d points, %.0f m vs %.0f m direct)" % [taxi.route.size(), taxi.route_length(), straight])
 	car.global_position = taxi.target + Vector3.UP * 0.6
 	car.linear_velocity = Vector3.ZERO
 	taxi.last_speed = 0

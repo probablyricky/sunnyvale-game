@@ -144,6 +144,18 @@ func draw_map(top_left: Vector2) -> void:
 		var segment := clip_line(a, b, map_rect)
 		if segment.size() == 2:
 			draw_line(segment[0], segment[1], Color("77958d"), maxf(1, float(road[2]) * scale_value), true)
+	var taxi = world.taxi
+	if taxi != null and taxi.fare != taxi.Fare.Idle:
+		var trail := PackedVector2Array([origin + (Vector2(active.global_position.x, active.global_position.z) - focus) * scale_value])
+		for i in range(taxi.route_index, taxi.route.size()):
+			trail.append(origin + (Vector2(taxi.route[i].x, taxi.route[i].z) - focus) * scale_value)
+		for i in range(trail.size() - 1):
+			var leg := clip_line(trail[i], trail[i + 1], map_rect)
+			if leg.size() == 2:
+				draw_line(leg[0], leg[1], Color("ffe14a"), 3, true)
+		var goal := origin + (Vector2(taxi.target.x, taxi.target.z) - focus) * scale_value
+		if map_rect.has_point(goal):
+			draw_circle(goal, 5, Color("ffe14a"))
 	var car_pos := origin + (Vector2(world.car.global_position.x, world.car.global_position.z) - focus) * scale_value
 	if map_rect.has_point(car_pos):
 		draw_circle(car_pos, 4, ACCENT)
