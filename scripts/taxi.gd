@@ -118,6 +118,8 @@ func pick_street(near: Vector3, min_dist: float, max_dist: float) -> Dictionary:
 	var options := streets.filter(func(s): var d: float = s.at.distance_to(near); return d > min_dist and d < max_dist)
 	if options.is_empty():
 		options = streets
+	if options.is_empty():
+		return {"at": near, "text": "the curb"}
 	return options[rng.randi() % options.size()]
 
 func set_target(street: Dictionary) -> void:
