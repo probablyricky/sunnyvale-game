@@ -202,4 +202,11 @@ func taxi_checks(world: Node3D) -> void:
 	taxi.last_speed = 0
 	await ticks(20)
 	check(taxi.fare == taxi.Fare.Idle and taxi.cash > 0 and taxi.rides == 1, "Dropping off pays fare and tip ($%d)" % taxi.cash)
+	taxi.cash = 1000
+	var base_force := 0.0
+	check(taxi.buy(0) and world.car.power_level == 1 and taxi.cash == 940, "Garage sells an engine upgrade")
+	check(taxi.buy(2) and world.car.wheels[0].suspension_stiffness > 28, "Garage stiffens suspension")
+	check(taxi.buy(3) and not world.car.paint_parts.is_empty(), "Garage repaints the car (%d panels)" % world.car.paint_parts.size())
+	taxi.cash = 0
+	check(not taxi.buy(1), "Garage refuses upgrades you can't afford")
 	world.state = saved_state

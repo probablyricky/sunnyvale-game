@@ -37,6 +37,17 @@ var line_time := 0.0
 var idle_time := 0.0
 var last_speed := 0.0
 var marker: MeshInstance3D
+var garage := Vector3.ZERO
+var garage_name := ""
+var in_garage := false
+var paint_index := 0
+const PAINTS := [Color("307b88"), Color("f2c230"), Color("e0482f"), Color("7a4fd0"), Color("f4f1e6"), Color("2f9e4f")]
+const UPGRADES := [
+	{"name": "TURBO ENGINE", "max": 3, "price": 60},
+	{"name": "STICKY TIRES", "max": 3, "price": 50},
+	{"name": "SPORT SUSPENSION", "max": 3, "price": 40},
+	{"name": "FRESH PAINT", "max": 99, "price": 25},
+]
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -62,6 +73,42 @@ func _ready() -> void:
 	marker.material_override = material
 	marker.visible = false
 	add_child(marker)
+	var spawn := Vector3(float(world.manifest.spawn[0]), 0, float(world.manifest.spawn[1]))
+	var garage_street := pick_street(spawn, 40, 160)
+	garage = garage_street.at
+	garage_name = garage_street.text
+	var sign := MeshInstance3D.new()
+	sign.mesh = mesh.duplicate()
+	sign.mesh.top_radius = 4.0
+	sign.mesh.bottom_radius = 4.0
+	sign.mesh.height = 6.0
+	var garage_material := material.duplicate()
+	garage_material.albedo_color = Color(0.3, 1.0, 0.45, 0.3)
+	sign.material_override = garage_material
+	sign.position = garage + Vector3.UP * 3
+	add_child(sign)
+
+func level(index: int) -> int:
+	return [world.car.power_level, world.car.grip_level, world.car.suspension_level, paint_index][index]
+
+func price(index: int) -> int:
+	return UPGRADES[index].price * (1 + (level(index) if index < 3 else 0))
+
+func buy(index: int) -> bool:
+	var car = world.car
+	if index < 3 and level(index) >= UPGRADES[index].max or cash < price(index):
+		shout("BROKE! GO DRIVE!" if cash < price(index) else "MAXED OUT, SPEED DEMON!", "bad")
+		return false
+	cash -= price(index)
+	match index:
+		0: car.power_level += 1
+		1: car.grip_level += 1
+		2: car.set_suspension(car.suspension_level + 1)
+		3:
+			paint_index += 1
+			car.repaint(PAINTS[paint_index % PAINTS.size()])
+	shout("%s! SICK!" % UPGRADES[index].name, "go")
+	return true
 
 func driving() -> bool:
 	return world.state == world.PlayerState.Driving
@@ -96,6 +143,13 @@ func _physics_process(delta: float) -> void:
 	var speed := car.linear_velocity.length()
 	var crash := last_speed - speed > 6.0
 	last_speed = speed
+	var flat_garage := car.global_position - garage
+	flat_garage.y = 0
+	in_garage = driving() and fare != Fare.Riding and flat_garage.length() < 10 and speed < 3
+	if in_garage:
+		for index in range(4):
+			if Input.is_action_just_pressed("upgrade_%d" % (index + 1)):
+				buy(index)
 	match fare:
 		Fare.Idle:
 			if driving():

@@ -77,7 +77,7 @@ func set_mouse_capture(captured: bool) -> void:
 	car.input_enabled = captured
 
 func setup_input() -> void:
-	var keys := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "interact": KEY_E, "handbrake": KEY_SPACE, "sprint": KEY_SHIFT, "reset": KEY_R, "release_mouse": KEY_ESCAPE}
+	var keys := {"forward": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "interact": KEY_E, "handbrake": KEY_SPACE, "sprint": KEY_SHIFT, "reset": KEY_R, "release_mouse": KEY_ESCAPE, "upgrade_1": KEY_1, "upgrade_2": KEY_2, "upgrade_3": KEY_3, "upgrade_4": KEY_4}
 	for action: String in keys:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)

@@ -90,12 +90,22 @@ func draw_taxi(view: Vector2) -> void:
 	var status_x := view.x - 250
 	draw_rect(Rect2(status_x, 103, 222, 67), PANEL)
 	text(Vector2(status_x + 18, 128), "$%d   ·   %d RIDES" % [taxi.cash, taxi.rides], 18, ACCENT)
-	var status := "HOP IN THE CAB"
+	var status := "GARAGE  ·  %s" % taxi.garage_name.to_upper() if taxi.in_garage else "HOP IN THE CAB"
 	if taxi.fare == taxi.Fare.Pickup:
 		status = "PICKUP  ·  %s" % taxi.target_name.to_upper()
 	elif taxi.fare == taxi.Fare.Riding:
 		status = "%02d s  ·  %s" % [ceili(taxi.time_left), taxi.target_name.to_upper()]
 	text(Vector2(status_x + 18, 152), status.left(30), 12, MUTED)
+	if taxi.in_garage:
+		draw_rect(Rect2(view.x / 2 - 230, view.y - 330, 460, 196), PANEL)
+		draw_rect(Rect2(view.x / 2 - 230, view.y - 330, 460, 4), Color("7dff6a"))
+		centered(Vector2(view.x / 2, view.y - 298), "SPRAY-O-RAMA GARAGE", 24, Color("7dff6a"))
+		for index in range(4):
+			var upgrade: Dictionary = taxi.UPGRADES[index]
+			var lvl: int = taxi.level(index)
+			var owned := "" if index == 3 else "  " + "■".repeat(lvl) + "□".repeat(upgrade.max - lvl)
+			text(Vector2(view.x / 2 - 205, view.y - 262 + index * 30), "%d   %s%s" % [index + 1, upgrade.name, owned], 17)
+			text(Vector2(view.x / 2 + 140, view.y - 262 + index * 30), "MAX" if index < 3 and lvl >= upgrade.max else "$%d" % taxi.price(index), 17, ACCENT)
 	if taxi.line_time > 0:
 		var width := maxf(420, font.get_string_size(taxi.line, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 48)
 		draw_rect(Rect2((view.x - width) / 2, 150, width, 46), PANEL)
