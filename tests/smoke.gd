@@ -197,6 +197,11 @@ func taxi_checks(world: Node3D) -> void:
 	check(stranded.is_empty(), "Every taxi stop is on the connected street network (%d stops, %d stranded)" % [taxi.streets.size(), stranded.size()])
 	var straight: float = Vector2(car.global_position.x - taxi.target.x, car.global_position.z - taxi.target.z).length()
 	check(taxi.route.size() > 2 and taxi.route_length() > straight * 0.95, "Taxi route follows the street graph (%d points, %.0f m vs %.0f m direct)" % [taxi.route.size(), taxi.route_length(), straight])
+	var leg: Vector3 = (taxi.route[2] - taxi.route[1]).normalized()
+	var stray: Vector3 = (taxi.route[1] + taxi.route[2]) / 2 + leg.cross(Vector3.UP) * 25
+	var aim: Vector3 = taxi.route_aim(stray)
+	var back := Geometry3D.get_closest_point_to_segment(stray, taxi.route[1], taxi.route[2])
+	check(aim.distance_to(back) < 6, "Off-road directions point back to the street first (%.1f m from nearest road point)" % aim.distance_to(back))
 	car.global_position = taxi.target + Vector3.UP * 0.6
 	car.linear_velocity = Vector3.ZERO
 	taxi.last_speed = 0

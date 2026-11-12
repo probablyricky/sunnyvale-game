@@ -229,7 +229,8 @@ func route_aim(at: Vector3) -> Vector3:
 	if off > 45 and Time.get_ticks_msec() - last_reroute_ms > 1500:
 		plan_route(at)
 		return route_aim(at)
-	var left := 28.0
+	# Off the road (after a spin or a shortcut): point back at the street first, not past buildings.
+	var left := 28.0 if off < 12 else 4.0
 	for i in range(route_index, route.size()):
 		var step := aim.distance_to(route[i])
 		if step >= left:
