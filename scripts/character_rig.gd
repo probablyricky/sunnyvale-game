@@ -217,7 +217,10 @@ func move_foot(index: int, delta: float, motion: Vector3, cycle: float, stance: 
 	foot.stance = move_toward(foot.stance, stance, delta * 0.7)
 	var side := (-1 if index == 0 else 1) * HIP_WIDTH
 	var offset := to_local(foot.position) - Vector3(side, 0, 0)
-	var misplaced := absf(offset.x) > 0.20 or Vector2(offset.x, offset.z).length() > 0.50
+	var reach_out := Vector2(offset.x, offset.z).length()
+	# Only one foot replants at a time while walking: if the other is already in
+	# the air, keep this one down as support unless it's out of reach.
+	var misplaced := (absf(offset.x) > 0.20 or reach_out > 0.50) and (feet[1 - index].planted or reach_out > 0.40)
 	var in_stance := cycle < foot.stance and not misplaced and not foot.settling and (foot.planted or (cycle < foot.lift_phase and foot.swing_progress >= 1.0))
 	if in_stance:
 		if not foot.planted:

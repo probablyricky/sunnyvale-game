@@ -35,7 +35,7 @@ class MapImportTests(unittest.TestCase):
         self.assertEqual(rings[0][0], rings[0][-1])
         self.assertEqual(set(rings[0]), {1, 2, 3, 4})
 
-    def test_conversion_strips_names_and_extrudes_buildings(self):
+    def test_conversion_keeps_street_names_strips_business_names(self):
         raw = {"elements": [
             {"type": "node", "id": 1, "lat": 37, "lon": -122.001},
             {"type": "node", "id": 2, "lat": 37, "lon": -121.999},
@@ -43,7 +43,7 @@ class MapImportTests(unittest.TestCase):
             {"type": "node", "id": 4, "lat": 37.0002, "lon": -122},
             {"type": "node", "id": 5, "lat": 37.0004, "lon": -122},
             {"type": "node", "id": 6, "lat": 37.0004, "lon": -122.0002},
-            {"type": "way", "id": 10, "nodes": [1, 2], "tags": {"highway": "residential", "name": "FORBIDDEN_NAME"}},
+            {"type": "way", "id": 10, "nodes": [1, 2], "tags": {"highway": "residential", "name": "Murphy Avenue"}},
             {"type": "way", "id": 11, "nodes": [3, 4, 5, 6, 3], "tags": {"building": "yes", "building:levels": "4", "brand": "FORBIDDEN_BRAND"}},
         ]}
         manifest, chunks = osm.convert(raw, (36.99, -122.01, 37.01, -121.99))
@@ -52,6 +52,8 @@ class MapImportTests(unittest.TestCase):
         buildings = [b for c in chunks.values() for b in c["buildings"]]
         self.assertEqual(buildings[0]["height"], 12.8)
         self.assertNotIn("FORBIDDEN", json.dumps([manifest, list(chunks.values())]))
+        labels = [l for c in chunks.values() for l in c["labels"]]
+        self.assertEqual([l["text"] for l in labels], ["Murphy Avenue"])
         self.assertAlmostEqual(abs(manifest["spawn"][1]), 1.8)
 
     def test_bundled_map_is_real_and_all_manifest_tiles_exist(self):

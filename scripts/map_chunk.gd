@@ -29,6 +29,7 @@ func build(data: Dictionary) -> void:
 			add_child(body)
 	solid_faces.clear()
 	add_trees(data)
+	add_street_names(data)
 
 func finish_mesh(tool: SurfaceTool, label: String) -> void:
 	var instance := MeshInstance3D.new()
@@ -121,6 +122,26 @@ func building_mesh(building: Dictionary) -> void:
 			for level in range(mini(6, int(height / 3.2))):
 				var base := center + Vector3.UP * (1.1 + level * 3.2)
 				quad(solid, base - half, base + Vector3.UP * 1.2 - half, base + Vector3.UP * 1.2 + half, base + half, Color("526a6b"))
+
+func add_street_names(data: Dictionary) -> void:
+	for street: Dictionary in data.get("labels", []):
+		var label := Label3D.new()
+		label.name = "Street name"
+		label.text = String(street.text).to_upper()
+		label.font_size = 48
+		label.outline_size = 10
+		label.pixel_size = 0.018
+		label.modulate = Color(0.96, 0.95, 0.88, 0.9)
+		label.outline_modulate = Color(0.12, 0.14, 0.16, 0.8)
+		label.shaded = false
+		label.double_sided = false
+		var angle := float(street.angle)
+		# Keep the lettering reading left-to-right whichever way the road runs.
+		if angle > PI / 2 or angle < -PI / 2:
+			angle += PI
+		label.basis = Basis(Vector3.UP, -angle) * Basis(Vector3.RIGHT, -PI / 2)
+		label.position = Vector3(float(street.at[0]), 0.07, float(street.at[1]))
+		add_child(label)
 
 func add_trees(data: Dictionary) -> void:
 	var trunk_mesh := CylinderMesh.new()

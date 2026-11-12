@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Fetch an OSM extract and emit metre-based, name-free Godot chunk data. Stdlib only."""
+"""Fetch an OSM extract and emit metre-based Godot chunk data. Street names are kept
+as road labels; shop, brand and other business names are never exported. Stdlib only."""
 import argparse
 import datetime as dt
 import hashlib
@@ -88,11 +89,11 @@ def convert(raw, bbox, tile=250):
     bounds = [nw[0], nw[1], se[0], se[1]]
     nodes = {e["id"]: project(e["lat"], e["lon"], origin) for e in raw["elements"] if e["type"] == "node"}
     ways = {e["id"]: e for e in raw["elements"] if e["type"] == "way"}
-    chunks, map_roads, candidates = {}, [], []
+    chunks, map_roads, candidates, all_labels = {}, [], [], []
     road_count, building_count = 0, 0
 
     def chunk(key):
-        return chunks.setdefault(key, {"roads": [], "buildings": []})
+        return chunks.setdefault(key, {"roads": [], "buildings": [], "labels": []})
 
     for way in ways.values():
         tags = way.get("tags", {})
@@ -102,18 +103,29 @@ def convert(raw, bbox, tile=250):
         width = min(28, max(3, number(tags.get("width"), max(WIDTHS[kind], number(tags.get("lanes"), 0) * 3.2))))
         points = [nodes[n] for n in way["nodes"] if n in nodes]
         offset = 0.0
+        longest = None
         for a, b in zip(points, points[1:]):
             clipped = clip_segment(a, b, bounds)
             if not clipped:
                 continue
             p, q = clipped
             map_roads.append([p, q, width])
+            if longest is None or math.dist(p, q) > math.dist(*longest):
+                longest = (p, q)
             if kind in ("residential", "tertiary", "secondary", "unclassified") and math.dist(p, q) > 12:
                 candidates.append((math.dist([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], [0, 0]), p, q))
             for key, u, v, phase in split_segment(p, q, tile):
                 chunk(key)["roads"].append({"a": u, "b": v, "width": width, "mark": kind not in ("service", "pedestrian", "living_street"), "phase": phase + offset})
             offset += math.dist(p, q)
         road_count += 1
+        name = tags.get("name")
+        if name and kind not in ("service", "footway", "path", "cycleway") and longest and math.dist(*longest) >= 30:
+            p, q = longest
+            mid = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+            if all(label["text"] != name or math.dist(label["at"], mid) > 120 for label in all_labels):
+                label = {"text": name, "at": [round(mid[0], 2), round(mid[1], 2)], "angle": round(math.atan2(q[1] - p[1], q[0] - p[0]), 4), "width": width}
+                all_labels.append(label)
+                chunk(tuple(math.floor(c / tile) for c in mid))["labels"].append(label)
 
     relation_members = set()
     footprints = []
@@ -249,7 +261,7 @@ def main():
         (chunk_dir / f"{x}_{z}.json").write_text(json.dumps(chunk_data, separators=(",", ":")))
     (args.output / "manifest.json").write_text(json.dumps(manifest, separators=(",", ":")))
     print(json.dumps(manifest["stats"], indent=2))
-    print(f"Wrote {args.output}. No OSM names or business tags exported.")
+    print(f"Wrote {args.output}. Street names exported as labels; no business names or tags.")
 
 
 if __name__ == "__main__":

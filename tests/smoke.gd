@@ -24,6 +24,12 @@ func run() -> void:
 	await ticks(100)
 	check(world.manifest.stats.buildings > 100, "Real OSM buildings loaded")
 	check(world.streamer.loaded.size() >= 9, "Spawn neighborhood tiles streamed")
+	var street_names := 0
+	for tile: Node in world.streamer.loaded.values():
+		for child in tile.get_children():
+			if child is Label3D:
+				street_names += 1
+	check(street_names > 0, "Real street names are labelled on nearby roads (%d)" % street_names)
 	check(world.player.is_on_floor(), "Character grounded on map")
 	var tile_key: String = world.streamer.loaded.keys()[0]
 	var file := FileAccess.open("res://assets/map/chunks/%s.json" % tile_key, FileAccess.READ)
