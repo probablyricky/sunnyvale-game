@@ -6,6 +6,8 @@ cel-shaded neighborhood. One person, one teal car, no missions or distractions.
 The primary goal is proving geographic data → streamed Godot geometry →
 walking/driving physics, not a content-complete open-world game.
 
+![GOLDEN HOUR gameplay screenshot](docs/screenshots/golden-hour.png)
+
 ## Play immediately
 
 1. Download/extract this project and install **Godot 4.4.1 or newer, standard
