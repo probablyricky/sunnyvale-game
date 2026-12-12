@@ -257,3 +257,7 @@ Visible HUD credit and [ATTRIBUTION.md](ATTRIBUTION.md): **© OpenStreetMap
 contributors**, geographic database under **ODbL 1.0**. Source code is **MIT**;
 this does not relicense the OSM-derived data. There are no downloaded copyrighted
 art assets, real business names, logos, or branded vehicles.
+
+## Support
+
+This is a free project. If it made your day a little better, you can leave an optional tip on [Ko-fi](https://ko-fi.com/probablyricky).
