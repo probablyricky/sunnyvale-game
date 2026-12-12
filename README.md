@@ -8,6 +8,12 @@ cel-shaded neighborhood. One person, one teal car, no missions or distractions.
 The primary goal is proving geographic data → streamed Godot geometry →
 walking/driving physics, not a content-complete open-world game.
 
+## Screenshots
+
+| On foot downtown | Driving the teal car |
+| --- | --- |
+| ![Walking beside the car on a real mapped Sunnyvale street](docs/screenshots/on-foot.png) | ![Driving through the cel-shaded downtown slice at 47 km/h](docs/screenshots/driving.png) |
+
 ## Play immediately
 
 1. Download/extract this project and install **Godot 4.4.1 or newer, standard
