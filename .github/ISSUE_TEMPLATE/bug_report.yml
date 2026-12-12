@@ -1,0 +1,54 @@
+name: Bug report
+description: Report something broken in Golden Hour
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Please include enough detail for someone else to reproduce it.
+  - type: input
+    id: godot-version
+    attributes:
+      label: Godot version
+      description: For example, 4.4.1 stable standard.
+      placeholder: 4.4.1
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: For example, Windows 11, macOS 15, or Ubuntu 24.04.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did the problem happen?
+      options:
+        - Walking
+        - Driving
+        - Map or geometry loading
+        - Importing or launching the project
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: |
+        1. Opened the project...
+        2. Walked/drove near...
+        3. Expected..., but...
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Extra details
+      description: Optional. Error output, approximate in-game location, screenshots, or anything else useful.
+    validations:
+      required: false
