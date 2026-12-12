@@ -1,4 +1,6 @@
 # GOLDEN HOUR
+
+*Made by Ricky and Devin*
 ### Sunnyvale, California · Godot 4 driving + walking technical slice
 
 Real OpenStreetMap streets and building footprints, rendered as a quiet,
